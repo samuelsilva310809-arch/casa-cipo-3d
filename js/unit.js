@@ -3,7 +3,7 @@
 // As posições 2, 3 e 4 são espelhos, como mostram as plantas públicas.
 import * as THREE from 'three';
 import { M } from './materials.js';
-import { box, rbox, block, cyl, mesh, wall, facadeWall, plant, chair, stool, sofa, bed, wardrobe, lounger, roundTable, curtain, curtainZ, setParent, getParent } from './kit.js';
+import { box, rbox, block, cyl, mesh, wall, facadeWall, plant, chair, stool, sofa, bed, wardrobe, lounger, roundTable, curtain, curtainZ, setParent, getParent, decor, artwork, downlight, propMark } from './kit.js';
 
 const H = 2.8;
 
@@ -31,7 +31,9 @@ export function buildUnit(v, ceil) {
     block(-.55, -.02, 0, .5, 0, 11.0, M.concrete); block(-.5, -.07, .5, .85, .1, 10.9, M.hedge);
   }
   // forro (grupo separado para poder esconder ao ver o pavimento de cima)
-  setParent(ceil); block(0, 11, H - .06, H, 0, 9.4, M.ceil, { cast: true }); setParent(g);
+  setParent(ceil); block(0, 11, H - .06, H, 0, 9.4, M.ceil, { cast: true });
+  for (const [x, z] of [[5.3, 5.0], [5.3, 8.6], [7.3, 5.0], [7.3, 8.6], [9.4, 5.0], [9.4, 8.6], [7.6, 1.6], [7.6, 3.6], [2.0, .9], [2.0, 2.3], [1.6, 7.2], [1.6, 8.8]]) downlight(x, z, H);
+  setParent(g);
   // paredes
   wall(0, 0, 11, 0);
   wall(11, 0, 11, 9.4, [[2.75, 3.6, 0, 2.2]]);
@@ -49,14 +51,14 @@ export function buildUnit(v, ceil) {
   if (v.living === 'a' || v.living === 'e') {
     sofa(4.65, 6.85, 3.1, Math.PI / 2, M.fabric);
     if (v.living === 'a') {
-      for (const z of [5.15, 8.6]) { const a = new THREE.Group(); a.position.set(6.1, 0, z); a.rotation.y = z < 6 ? 0 : Math.PI; g.add(a); rbox(.8, .42, .78, z < 6 ? M.tan : M.fabric2, 0, .21, 0, { parent: a, r: .12 }); rbox(.8, .42, .18, z < 6 ? M.tan : M.fabric2, 0, .55, -.3, { parent: a, r: .08 }); }
-      cyl(.42, .42, .04, M.greenTop, 6.25, .4, 6.6); cyl(.06, .06, .38, M.dark, 6.25, .2, 6.6, 8); cyl(.38, .34, .12, M.panel, 6.55, .3, 7.35, 12);
+      for (const z of [5.15, 8.6]) { const a = new THREE.Group(); a.position.set(6.1, 0, z); a.rotation.y = z < 6 ? 0 : Math.PI; g.add(a); rbox(.8, .42, .78, M.armI, 0, .21, 0, { parent: a, r: .12 }); rbox(.8, .42, .18, M.armI, 0, .55, -.3, { parent: a, r: .08 }); propMark('arm', 6.1, 0, z, z < 6 ? 0 : Math.PI); }
+      cyl(.42, .42, .04, M.ctI, 6.25, .4, 6.6); propMark('ctable', 6.25, 0, 6.6); cyl(.06, .06, .38, M.ctI, 6.25, .2, 6.6, 8); cyl(.38, .34, .12, M.panel, 6.55, .3, 7.35, 12);
     } else {
-      block(5.1, 6.1, 0, .42, 7.6, 8.4, M.fabric); cyl(.38, .38, .38, M.panel, 6.1, .19, 6.6, 6); box(.78, .4, .75, M.tan, 6.2, .2, 5.0);
+      block(5.1, 6.1, 0, .42, 7.6, 8.4, M.fabric); cyl(.38, .38, .38, M.panel, 6.1, .19, 6.6, 6); box(.78, .4, .75, M.armI, 6.2, .2, 5.0); propMark('lounge', 6.2, 0, 5.0, 0);
     }
   } else if (v.living === 'b') {
     sofa(4.65, 6.85, 3.1, Math.PI / 2, M.fabric);
-    for (const z of [5.2, 8.5]) { const s = z < 6 ? -1 : 1; rbox(.78, .4, .76, M.tan, 6.3, .2, z, { r: .16 }); rbox(.78, .42, .2, M.tan, 6.3, .56, z + s * .3, { r: .09 }); }
+    for (const z of [5.2, 8.5]) { const s = z < 6 ? -1 : 1; rbox(.78, .4, .76, M.armI, 6.3, .2, z, { r: .16 }); rbox(.78, .42, .2, M.armI, 6.3, .56, z + s * .3, { r: .09 }); propMark('arm', 6.3, 0, z, z < 6 ? 0 : Math.PI); }
     box(.85, .36, .85, M.panel, 6.0, .18, 6.85); cyl(.015, .015, 1.5, M.dark, 4.9, .75, 8.75, 6); cyl(.18, .12, .22, M.lamp, 4.9, 1.55, 8.75);
   } else if (v.living === 'c') {
     sofa(4.65, 6.85, 3.1, Math.PI / 2, M.fabric);
@@ -68,7 +70,13 @@ export function buildUnit(v, ceil) {
     for (const z of [5.2, 8.5]) cyl(.32, .32, .42, M.boucle, 6.3, .21, z, 20);
     const ov = cyl(.42, .42, .36, M.tan, 6.0, .18, 6.85, 24); ov.scale.set(1, 1, 1.5);
   }
-  box(1.0, .9, 2.2, M.panel, 8.45, .45, 6.2); plant(8.6, 6.9, .55);
+  artwork(4.19, 1.72, 6.85, 1.5, 1.0, 'x', 1, M.art1);
+  decor(...({ a: [6.25, .42, 6.6], e: [6.1, .38, 6.6], b: [6.0, .36, 6.85], c: [6.0, .39, 6.4], d: [6.0, .36, 6.85] }[v.living] || [6.0, .36, 6.85]));
+  // aparador ripado com tampo de pedra e rodapé recuado
+  box(.86, .08, 2.06, M.dark, 8.45, .04, 6.2); box(.96, .79, 2.16, M.panel, 8.45, .475, 6.2);
+  for (let i = 0; i < 40; i++) { const z = 5.14 + i * 2.12 / 39; box(.02, .74, .028, M.panel, 7.96, .475, z, { cast: false }); box(.02, .74, .028, M.panel, 8.94, .475, z, { cast: false }); }
+  box(1.02, .03, 2.22, M.white, 8.45, .885, 6.2);
+  plant(8.6, 6.9, .55, 0, .9);
   curtain(4.4, 5.0, 9.28); curtain(9.7, 10.3, 9.28); curtain(.5, 1.1, 9.28); curtain(3.0, 3.6, 9.28); curtainZ(.1, .6, 1.0); curtainZ(.1, 2.2, 2.6); curtainZ(.1, 7.0, 7.4); curtainZ(.1, 8.6, 9.0);
   box(.4, H, 1.9, M.dark, 8.8, H / 2, 8.3);
   const fp = mesh(new THREE.SphereGeometry(.42, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), M.dark, 7.95, .95, 8.4); fp.rotation.x = Math.PI;
@@ -89,7 +97,7 @@ export function buildUnit(v, ceil) {
     box(.55, .42, 2.0, M.fabric2, 4.5, .21, 2.0); box(.15, .45, 2.0, M.fabric2, 4.25, .62, 2.0);
     for (const z of [1.4, 2.0, 2.6]) chair(6.15, z, -Math.PI / 2); chair(5.35, 3.2, Math.PI);
   }
-  plant(5.45, 2.25, .45);
+  plant(5.45, 2.25, .45, 0, .775);
   const pd = mesh(new THREE.SphereGeometry(.16, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.pend, 5.45, 1.75, 2.25); pd.rotation.x = Math.PI;
   box(1.0, .88, 2.5, M.panel, 7.85, .44, 2.75); rbox(1.06, .05, 2.56, M.white, 7.85, .905, 2.75, { r: .02 });
   for (const z of [1.95, 2.75, 3.55]) stool(7.05, z);
@@ -143,7 +151,8 @@ export function buildPenthouse(ceil) {
   box(2.6, .012, 2.6, M.rug, 5.8, .045, 4.1, { cast: false });
   sofa(4.65, 4.1, 2.6, Math.PI / 2, M.fabric);
   for (const z of [2.75, 5.4]) { rbox(.78, .42, .76, M.boucle, 6.3, .21, z, { r: .14 }); rbox(.78, .4, .18, M.boucle, 6.3, .55, z + (z < 4 ? -.3 : .3), { r: .08 }); }
-  const o1 = cyl(.4, .4, .3, M.tan, 5.9, .15, 3.8, 20); o1.scale.set(1, 1, 1.4); const o2 = cyl(.3, .3, .36, M.panel, 6.3, .18, 4.6, 16); o2.scale.set(1.3, 1, 1);
+  const o1 = cyl(.4, .4, .3, M.tan, 5.9, .15, 3.8, 20); o1.scale.set(1, 1, 1.4); decor(5.9, .3, 3.8);
+  artwork(4.19, 1.72, 4.6, 1.1, .8, 'x', 1, M.art2); const o2 = cyl(.3, .3, .36, M.panel, 6.3, .18, 4.6, 16); o2.scale.set(1.3, 1, 1);
   cyl(.48, .48, .05, M.white, 6.3, .75, 1.7, 28); cyl(.08, .2, .72, M.dark, 6.3, .36, 1.7, 12);
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; chair(6.3 + Math.sin(a) * .75, 1.7 + Math.cos(a) * .75, a + Math.PI); }
   box(.9, .88, 2.0, M.panel, 8.3, .44, 2.3); box(.96, .05, 2.06, M.white, 8.3, .905, 2.3); for (const z of [1.6, 2.3, 3.0]) stool(7.55, z);

@@ -61,7 +61,7 @@ UNIDADES.push({ n: 501, piso: 'cob', pos: 1, tipo: 'Cobertura duplex', suites: 3
 export const EYE = 1.6;
 export const AMBIENTES = {
   padrao: {
-    sala: ['Sala', [9.5, EYE, 4.4], [5.0, 1.0, 7.8]],
+    sala: ['Sala', [10.1, EYE, 3.1], [4.8, 1.0, 7.9]],
     cozinha: ['Cozinha', [5.3, EYE, 6.0], [9.4, 1.05, 2.4]],
     jantar: ['Jantar', [8.9, EYE, 4.6], [5.0, 1.0, 1.5]],
     suite1: ['Suíte 1', [3.65, EYE, 2.75], [1.2, 0.8, 0.7]],
@@ -70,7 +70,7 @@ export const AMBIENTES = {
     lateral: ['Terraço lateral', [-1.2, EYE, 10.6], [-1.2, 1.0, 2.0]],
   },
   tipo: {
-    sala: ['Sala', [9.5, EYE, 4.4], [5.0, 1.0, 7.8]],
+    sala: ['Sala', [10.1, EYE, 3.1], [4.8, 1.0, 7.9]],
     cozinha: ['Cozinha', [5.3, EYE, 6.0], [9.4, 1.05, 2.4]],
     jantar: ['Jantar', [8.9, EYE, 4.6], [5.0, 1.0, 1.5]],
     suite1: ['Suíte 1', [3.65, EYE, 2.75], [1.2, 0.8, 0.7]],

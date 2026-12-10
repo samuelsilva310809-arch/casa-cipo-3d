@@ -1,7 +1,7 @@
 // Edifício completo: pavimentos, hall de 15 m, fachada viva, telhado, garagem e entorno.
 import * as THREE from 'three';
 import { M, rng } from './materials.js';
-import { box, rbox, block, cyl, mesh, wall, plant, tree, chair, sofa, car, roundTable, setParent } from './kit.js';
+import { box, rbox, block, cyl, mesh, wall, plant, tree, chair, sofa, car, roundTable, setParent , setUnitTag, PLANTS, PROPS } from './kit.js';
 import { buildUnit, buildPenthouse, buildShell } from './unit.js';
 import { mergeGroup } from './merge.js';
 import { PAVIMENTOS, UNIDADES, POS, DIM } from './data.js';
@@ -65,7 +65,7 @@ function trellis(level, y) {
   }
   const R = rng(100 + level);
   const slat = new THREE.InstancedMesh(new THREE.BoxGeometry(.04, FLOOR, .04), M.panel, posts.length);
-  const per = 10, leaves = new THREE.InstancedMesh(new THREE.PlaneGeometry(.42, .42), M.leafCard, posts.length * per);
+  const per = 16, leaves = new THREE.InstancedMesh(new THREE.PlaneGeometry(.42, .42), M.vineCard, posts.length * per);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3(), c = new THREE.Color();
   posts.forEach(([x, z], i) => {
     m.makeTranslation(x, y + FLOOR / 2, z); slat.setMatrixAt(i, m);
@@ -236,10 +236,19 @@ export async function buildBuilding(scene, progress = () => { }) {
       for (const pos of [1, 2, 3, 4]) {
         const u = UNIDADES.find(u => u.piso === pv.id && u.pos === pos);
         const g = unitGroup(raw, pos, pv.y), cg = unitGroup(ceilRaw, pos, pv.y); setParent(g);
+        setUnitTag(u ? u.n : null);
         if (!u) buildShell(cg); else if (u.n === 501) buildPenthouse(cg); else buildUnit(u.v, cg);
+        setUnitTag(null);
         setParent(raw);
       }
       if (i >= 2) extra.push(...trellis(i, pv.y));
+    }
+    raw.updateMatrixWorld(true);
+    for (const list of Object.values(PLANTS)) for (const p of list) if (!p.p) { p.p = new THREE.Vector3(); p.d.getWorldPosition(p.p); }
+    // peças: posição e direção da frente no mundo (as unidades espelhadas invertem o sentido)
+    for (const list of Object.values(PROPS)) for (const p of list) if (!p.p) {
+      p.p = new THREE.Vector3(); p.d.getWorldPosition(p.p);
+      const f = new THREE.Vector3(0, 0, 1).applyMatrix3(new THREE.Matrix3().setFromMatrix4(p.d.matrixWorld)); p.ry = Math.atan2(f.x, f.z);
     }
     const group = mergeGroup(raw, { floor: i }); const ceil = mergeGroup(ceilRaw, { floor: i, ceil: true });
     extra.forEach(o => { o.userData.floor = i; group.add(o); });

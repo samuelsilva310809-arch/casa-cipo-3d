@@ -114,49 +114,66 @@ export function tex(cv, rx = 1, ry = 1) {
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
 }
 
-export const FLOORS = [{ n: 'Carvalho natural', c: '#b8865a' }, { n: 'Nogueira', c: '#7a5134' }, { n: 'Freijó claro', c: '#d2b088' }];
+// texturas físicas geradas para a cena (cor, relevo e rugosidade); a cor final vem do material
+const T = {}, TL = new THREE.TextureLoader();
+async function loadTex() {
+  const list = ['ph_oak_c', 'ph_oak_n', 'ph_oak_r', 'ph_lam_c', 'ph_lam_n', 'ph_lam_r', 'ph_veneer_c', 'ph_veneer_n', 'ph_veneer_r', 'ph_woak_c', 'ph_woak_n', 'ph_woak_r', 'ph_trav_c', 'ph_trav_n', 'ph_trav_r', 'art1', 'art2', 'linen_c', 'linen_n', 'boucle_c', 'boucle_n', 'plaster_c', 'plaster_n', 'stone_c', 'wool_c', 'wool_n'];
+  await Promise.all([...list, 'leaf_a.png', 'leaf_b.png', 'leaf_pine.png', 'leaf_vine.png', 'leaf_blossom.png'].map(async f => {
+    const k = f.replace('.png', ''), t = await TL.loadAsync('tex/' + (f.endsWith('.png') ? f : f + '.jpg')); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso;
+    t.colorSpace = k.endsWith('_c') || k.startsWith('art') || k.startsWith('leaf') ? THREE.SRGBColorSpace : THREE.NoColorSpace; T[k] = t;
+  }));
+}
+const rep = (t, r) => { const c = t.clone(); c.repeat.set(r, r); c.needsUpdate = true; return c; };
+// tecido com brilho aveludado (sheen) e trama em relevo
+function fabricM(c, kind = 'linen', r = 4) {
+  return new THREE.MeshPhysicalMaterial({ color: c, roughness: .92, map: rep(T[kind + '_c'], r), normalMap: rep(T[kind + '_n'], r), normalScale: new THREE.Vector2(.6, .6), sheen: 1, sheenRoughness: .55, sheenColor: new THREE.Color(c).lerp(new THREE.Color('#ffffff'), .35) });
+}
+// pisos escaneados (Poly Haven, CC0): c = cor da amostra no menu, t = textura, tint = tom aplicado
+export const FLOORS = [{ n: 'Carvalho natural', c: '#a9805e', t: 'ph_oak', tint: '#ffffff', tile: 1.2 }, { n: 'Carvalho claro', c: '#c7b299', t: 'ph_lam', tint: '#ffffff', tile: 1.7 }, { n: 'Nogueira', c: '#6e4c33', t: 'ph_oak', tint: '#86644d', tile: 1.2 }];
 export const WALLS = [{ n: 'Verde sálvia', c: '#8f9c86' }, { n: 'Areia', c: '#cbb59a' }, { n: 'Off-white', c: '#e9e2d6' }];
 
 const S = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .85, ...o });
 export const M = {};
-export function buildMaterials() {
+export async function buildMaterials() {
+  await loadTex();
   Object.assign(M, {
-    floor: S('#fff', { roughness: .6, map: tex(woodCanvas(FLOORS[0].c)) }),
-    ceil: S('#fff', { roughness: .8, map: tex(woodCanvas('#9b6b45', .94, 1.05)) }),
-    panel: S('#fff', { roughness: .7, map: tex(woodCanvas('#8a5c3c', .96, 1.04)) }),
+    floor: S('#ffffff', { roughness: 1, map: T.ph_oak_c, normalMap: T.ph_oak_n, roughnessMap: T.ph_oak_r }),
+    ceil: S('#e3d2bf', { roughness: 1, map: T.ph_woak_c, normalMap: T.ph_woak_n, roughnessMap: T.ph_woak_r, normalScale: new THREE.Vector2(.5, .5) }),
+    panel: S('#d6bfa6', { roughness: 1, map: T.ph_veneer_c, normalMap: T.ph_veneer_n, roughnessMap: T.ph_veneer_r, normalScale: new THREE.Vector2(.6, .6) }),
     clad: S('#fff', { roughness: .8, map: tex(cladCanvas(), 1, 1) }),
     stone: S('#fff', { roughness: .95, map: tex(stoneCanvas(), 1, 1) }),
     stoneDark: S('#fff', { roughness: .95, map: tex(stoneCanvas(118), 1, 1) }),
     wallStone: S('#fff', { roughness: .95, map: tex(wallStoneCanvas(), 1, 1) }),
     slate: S('#fff', { roughness: .7, map: tex(slateCanvas(), 1, 1) }),
     rail: new THREE.MeshStandardMaterial({ map: tex(railCanvas(), 1, 1), alphaTest: .5, side: THREE.DoubleSide, roughness: .5, metalness: .4 }),
-    plaster: S('#ece6dc', { roughness: .95 }),
-    accent: S(WALLS[0].c, { roughness: .95 }),
+    plaster: S('#ebe5db', { roughness: .93, map: T.plaster_c, normalMap: T.plaster_n, normalScale: new THREE.Vector2(.35, .35) }),
+    accent: S(WALLS[0].c, { roughness: .93, map: T.plaster_c, normalMap: T.plaster_n, normalScale: new THREE.Vector2(.35, .35) }),
     concrete: S('#77736c', { roughness: .95 }),
     terracotta: S('#9a5a3e', { roughness: .9 }),
-    white: S('#f1eee8', { roughness: .35 }),
+    white: S('#f1ede6', { roughness: .32, map: T.stone_c }),
     dark: S('#2c2c2a', { roughness: .5, metalness: .3 }),
     bronze: S('#5a4a3c', { roughness: .4, metalness: .5 }),
     steel: S('#9aa0a2', { roughness: .3, metalness: .8 }),
     mirror: S('#b9c4c7', { roughness: .1, metalness: .9 }),
-    fabric: S('#e6e0d4'), fabric2: S('#cfc6b6'), boucle: S('#efebe3', { roughness: 1 }),
-    sage: S('#6f7d5e'), tan: S('#b67d45', { roughness: .7 }), terra: S('#c87a58'), chairLight: S('#c9b79c'),
-    greenTop: S('#4f6a45', { roughness: .3 }), log: S('#a0622f', { roughness: .6 }), pouf: S('#efeae1'),
-    rug: S('#fff', { map: tex(noiseCanvas('#9a9389', .08)) }), rugLight: S('#ece4d4'),
-    tile: S('#cfcac2', { roughness: .5 }), porch: S('#d9d3c8', { roughness: .7 }),
+    fabric: fabricM('#ddd5c7'), fabric2: fabricM('#c9bfae'), boucle: fabricM('#ece7de', 'boucle', 3),
+    sage: fabricM('#6f7d5e'), tan: fabricM('#a8784c', 'linen', 3), terra: fabricM('#b9765a'), chairLight: fabricM('#c4b49a'),
+    greenTop: S('#4f6a45', { roughness: .3 }), log: S('#a0622f', { roughness: .6 }), pouf: fabricM('#e9e3d8', 'boucle', 2),
+    rug: S('#a39b8f', { roughness: 1, map: T.wool_c, normalMap: T.wool_n }), rugLight: S('#e6ddcc', { roughness: 1, map: rep(T.wool_c, 3), normalMap: rep(T.wool_n, 3) }),
+    tile: S('#ffffff', { roughness: 1, map: T.ph_trav_c, normalMap: T.ph_trav_n, roughnessMap: T.ph_trav_r }), porch: S('#d9d3c8', { roughness: .7 }),
     glass: new THREE.MeshStandardMaterial({ color: '#cfe0e6', transparent: true, opacity: .18, roughness: .02, metalness: .2, envMapIntensity: 1.6, depthWrite: false }),
     glassDark: new THREE.MeshStandardMaterial({ color: '#4a5d66', transparent: true, opacity: .55, roughness: .05, metalness: .3, depthWrite: false }),
     leaf: S('#5d7a45'), vine: S('#5e7f3e', { roughness: .9 }), vine2: S('#7b9447', { roughness: .9 }), hedge: S('#fff', { roughness: .95, map: tex(leafCanvas([88, 122, 62], '#334a2b', 140)) }),
     grass: S('#fff', { roughness: 1, map: tex(grassCanvas(), 40, 40) }), asphalt: S('#4b4b49', { roughness: .95 }), walk: S('#bdb7ab', { roughness: .9 }),
     trunk: S('#6b4f37'), pine: S('#3f5a3a'), tree: S('#5b7a46'), blossom: S('#f1d9e2'),
-    leafCard: S('#fff', { map: tex(leafCanvas()), alphaTest: .5, side: THREE.DoubleSide, roughness: .8 }),
-    leafCard2: S('#d6dfa8', { map: tex(leafCanvas([120, 150, 70])), alphaTest: .5, side: THREE.DoubleSide, roughness: .8 }),
-    pineCard: S('#fff', { map: tex(leafCanvas([58, 86, 56], null, 110)), alphaTest: .5, side: THREE.DoubleSide, roughness: .9 }),
-    blossomCard: S('#ffe9f1', { emissive: '#3a2a30', map: tex(leafCanvas([246, 214, 228], null, 90)), alphaTest: .5, side: THREE.DoubleSide, roughness: .8 }),
+    leafCard: S('#fff', { map: T.leaf_a, alphaTest: .5, side: THREE.DoubleSide, roughness: .7 }),
+    leafCard2: S('#fff', { map: T.leaf_b, alphaTest: .5, side: THREE.DoubleSide, roughness: .7 }),
+    pineCard: S('#fff', { map: T.leaf_pine, alphaTest: .5, side: THREE.DoubleSide, roughness: .85 }),
+    blossomCard: S('#fff', { emissive: '#2a1f24', map: T.leaf_blossom, alphaTest: .5, side: THREE.DoubleSide, roughness: .8 }),
+    vineCard: S('#fff', { map: T.leaf_vine, alphaTest: .5, side: THREE.DoubleSide, roughness: .7 }),
     flower: S('#fff', { map: tex(flowerCanvas()), roughness: .9 }),
     curtain: new THREE.MeshStandardMaterial({ map: tex(curtainCanvas()), transparent: true, opacity: .72, side: THREE.DoubleSide, roughness: 1, depthWrite: false }),
     water: S('#6f8f93', { roughness: .15, metalness: .2 }),
-    pot: S('#d9d2c5'), sheet: S('#f4f1ea'), pillow: S('#f7f5f0'), duv1: S('#c69c79'), duv2: S('#d7c3a6'), duv3: S('#b9c2a6'),
+    pot: S('#d9d2c5'), potI: S('#d9d2c5'), planter: S('#cfc8bc', { roughness: .8, map: T.plaster_c, normalMap: T.plaster_n }), planterDark: S('#4a4540', { roughness: .55 }), sheet: fabricM('#f2eee6', 'linen', 3), pillow: fabricM('#f5f2eb', 'linen', 2), duv1: fabricM('#cbb9a0'), duv2: fabricM('#dcd3c4'), duv3: fabricM('#a9b19c'),
     lamp: S('#f3e7cf', { emissive: '#ffcf8a', emissiveIntensity: .35 }),
     ring: S('#3a2f27', { emissive: '#ffcf8a', emissiveIntensity: .8 }),
     pend: S('#d8cdb8', { emissive: '#ffcf8a', emissiveIntensity: .5, side: THREE.DoubleSide }),
@@ -165,16 +182,26 @@ export function buildMaterials() {
     lampGlow: S('#3a3a36', { emissive: '#ffad5c', emissiveIntensity: .3 }),
     ghost: new THREE.MeshStandardMaterial({ color: '#c9c4ba', transparent: true, opacity: .35, roughness: 1, depthWrite: false }),
     carA: S('#d9d9d6', { roughness: .3, metalness: .5 }), carB: S('#3d3f42', { roughness: .3, metalness: .5 }), carC: S('#7c7a76', { roughness: .3, metalness: .5 }),
+    base: S('#ece7df', { roughness: .45 }), frame: S('#2d2824', { roughness: .6 }), ceramic: S('#d6cdbf', { roughness: .45 }), ceramicDark: S('#3b3631', { roughness: .4 }),
+    art1: S('#fff', { roughness: .9, map: T.art1 }), art2: S('#fff', { roughness: .9, map: T.art2 }),
+    pillowA: fabricM('#8f9a80', 'linen', 2), pillowB: fabricM('#c09272', 'linen', 2), pillowC: fabricM('#e9e2d4', 'boucle', 2), throwM: fabricM('#b8a48a', 'linen', 3),
+    bookA: S('#6d5a48', { roughness: .8 }), bookB: S('#c9bba5', { roughness: .8 }), bookC: S('#47524a', { roughness: .8 }),
+    spot: new THREE.MeshStandardMaterial({ color: '#fff6e6', emissive: '#fff1da', emissiveIntensity: 1, roughness: .3 }),
     tire: S('#1a1a1a', { roughness: .9 }), stripe: S('#e8e4da', { roughness: .9 }),
   });
-  const tile = { floor: 1.8, ceil: 1.8, panel: 1.6, clad: 2.4, stone: 2.6, stoneDark: 2.6, wallStone: 3.2, slate: 2.5, rug: .8, rail: [3.2, 0] };
+  const tile = { floor: 1.2, ceil: 1.0, panel: 1.83, plaster: 2.5, accent: 2.5, tile: 1.5, white: 1.2, rugLight: 1, clad: 2.4, stone: 2.6, stoneDark: 2.6, wallStone: 3.2, slate: 2.5, rug: .8, rail: [3.2, 0] };
   for (const k in tile) M[k].userData.tile = tile[k];
   M.hedge.userData.tile = .55;
+  M.leafI = M.leafCard.clone(); M.armI = M.tan.clone(); M.ctI = M.greenTop.clone();
   // relevo a partir da própria textura: frestas entre tábuas, pedras e telhas
-  for (const [k, b] of [['floor', 1.2], ['ceil', .8], ['panel', .6], ['clad', 1.6], ['stone', 2], ['stoneDark', 2], ['wallStone', 3], ['slate', 2], ['hedge', 2.5], ['grass', 1.5]]) { M[k].bumpMap = M[k].map; M[k].bumpScale = b; }
+  for (const [k, b] of [['clad', 1.6], ['stone', 2], ['stoneDark', 2], ['wallStone', 3], ['slate', 2], ['hedge', 2.5], ['grass', 1.5]]) { M[k].bumpMap = M[k].map; M[k].bumpScale = b; }
   return M;
 }
 
-export function setFloorFinish(c) { const old = M.floor.map; M.floor.map = tex(woodCanvas(c)); M.floor.bumpMap = M.floor.map; M.floor.needsUpdate = true; old.dispose(); }
+// trocar o piso: a escala em metros das UVs é fixa (1,2 m); a textura maior usa repeat para manter o tamanho real
+export function setFloorFinish(o) {
+  const r = 1.2 / o.tile, set = (k, t) => { const c = T[t]; c.repeat.set(r, r); M.floor[k] = c; };
+  set('map', o.t + '_c'); set('normalMap', o.t + '_n'); set('roughnessMap', o.t + '_r'); M.floor.color.set(o.tint); M.floor.needsUpdate = true;
+}
 export function setWallFinish(c) { M.accent.color.set(c); }
 export const WALKABLE = () => new Set([M.floor, M.tile, M.stone, M.stoneDark, M.porch, M.grass, M.walk, M.panel]);

@@ -5,6 +5,12 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { PLANTS, PROPS, decor, setParent, getParent } from './kit.js';
 import { buildMaterials, M, setAniso, FLOORS, WALLS, setFloorFinish, setWallFinish, WALKABLE } from './materials.js';
 import { buildBuilding } from './building.js';
 import { PAVIMENTOS, UNIDADES, POS, AMBIENTES, LUGARES, ROTULOS, TRANSPARENCIA, FONTE_URL, EYE, DIM } from './data.js';
@@ -38,9 +44,9 @@ sun.castShadow = true; sun.shadow.mapSize.set(isMobile ? 2048 : 4096, isMobile ?
 Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 110 });
 sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; scene.add(sun, sun.target);
 const TOD = {
-  dia: { n: 'Dia', icon: 'i-sun', sky: [-8, 30, 18], tur: 3, ray: 1.0, sun: 3.4, sunC: '#fff4e2', light: null, hemi: [.5, '#f4f1ea', '#6b6656'], exp: .85, fog: ['#d2dbe0', 90, 330], glow: 0, lamp: 0, inner: 1 },
-  tarde: { n: 'Entardecer', icon: 'i-dusk', sky: [-12, 18, 26], tur: 5, ray: 1.4, sun: 3.0, sunC: '#ffe7c4', light: null, hemi: [.35, '#f4f1ea', '#6b6656'], exp: .95, fog: ['#c9d3d4', 90, 330], glow: .12, lamp: .6, inner: 1.1 },
-  noite: { n: 'Noite', icon: 'i-moon', sky: [-12, -1.2, 26], tur: 2, ray: 2.0, sun: .55, sunC: '#8ea6cf', light: [10, 30, -14], hemi: [.3, '#5a6f96', '#1d2430'], exp: 1.3, fog: ['#131b25', 60, 260], glow: 1.3, lamp: 1.6, inner: 1.7 },
+  dia: { hdr: 'quarry_01_1k', env: .9, win: ['#e8eef5', 9], n: 'Dia', icon: 'i-sun', sky: [-8, 30, 18], tur: 3, ray: 1.0, sun: 3.4, sunC: '#fff4e2', light: null, hemi: [.5, '#f4f1ea', '#6b6656'], exp: .85, fog: ['#d2dbe0', 90, 330], glow: 0, lamp: 0, inner: 1 },
+  tarde: { hdr: 'quarry_01_1k', env: .85, win: ['#ffe2c2', 7], n: 'Entardecer', icon: 'i-dusk', sky: [-12, 18, 26], tur: 5, ray: 1.4, sun: 3.0, sunC: '#ffe7c4', light: null, hemi: [.35, '#f4f1ea', '#6b6656'], exp: .95, fog: ['#c9d3d4', 90, 330], glow: .12, lamp: .6, inner: 1.1 },
+  noite: { hdr: 'moonless_golf_1k', env: 1.4, win: ['#7f93c4', .35], n: 'Noite', icon: 'i-moon', sky: [-12, -1.2, 26], tur: 2, ray: 2.0, sun: .55, sunC: '#8ea6cf', light: [10, 30, -14], hemi: [.3, '#5a6f96', '#1d2430'], exp: 1.3, fog: ['#131b25', 60, 260], glow: 1.3, lamp: 1.6, inner: 1.7 },
 };
 let tod = 'tarde', envTex = null, envRT = null;
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -55,8 +61,51 @@ function setTOD(k) {
   const g = new THREE.Mesh(new THREE.CircleGeometry(800, 16), new THREE.MeshBasicMaterial({ color: k === 'noite' ? '#11161c' : '#6a6656' })); g.rotation.x = -Math.PI / 2; g.position.y = -2; env.add(g);
   const old = envRT; envRT = pmrem.fromScene(env, .02); envTex = envRT.texture; scene.environment = envTex; old && old.dispose();
   s2.geometry.dispose(); s2.material.dispose(); g.geometry.dispose(); g.material.dispose();
+  // céu fotográfico (HDRI) para reflexos e luz ambiente mais naturais; o céu físico continua ao fundo
+  loadHDR(k).then(rt => { if (rt && tod === k) { scene.environment = rt.texture; applyEnv(); wake(); } });
+  applyEnv(); placeWindows();
   if (M.glass) applyGlow();
   const b = $('#todBtn'); if (b) b.innerHTML = `<svg class="i"><use href="#${t.icon}"/></svg><span>${t.n}</span>`;
+  wake();
+}
+// arquivos binários vêm empacotados em módulos (base64), pois a hospedagem só serve tipos web
+const b64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+const hdrCache = {}, hdrLoader = new RGBELoader();
+function loadHDR(k) {
+  hdrCache[k] ||= import('../env/' + TOD[k].hdr + '.js').then(m => {
+    const d = hdrLoader.parse(b64(m.default).buffer);
+    const t = new THREE.DataTexture(d.data, d.width, d.height, THREE.RGBAFormat, d.type);
+    t.colorSpace = THREE.LinearSRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.flipY = true; t.needsUpdate = true;
+    const rt = pmrem.fromEquirectangular(t); t.dispose(); return rt;
+  }).catch(e => { console.warn(e); return null; });
+  return hdrCache[k];
+}
+// dentro de casa a luz do céu entra só pelas janelas: o ambiente geral cai e as janelas viram fontes de luz suaves
+const inside = () => cur.mode === 'unit' || (cur.mode === 'place' && (cur.place === 'hall' || cur.place === 'garagem'));
+function applyEnv() {
+  const k = TOD[tod].env * (inside() ? .26 : 1);
+  for (const m of [...Object.values(M), ...propMats]) { if (m.userData.envBase === undefined) m.userData.envBase = m.envMapIntensity ?? 1; m.envMapIntensity = m.userData.envBase * k; }
+  hemi.intensity = TOD[tod].hemi[0] * (inside() ? .25 : 1);
+}
+RectAreaLightUniformsLib.init();
+const winL = Array.from({ length: 5 }, () => { const l = new THREE.RectAreaLight('#fff', 0, 1, 1); scene.add(l); return l; });
+// janelas de cada tipologia em coordenadas locais: [x0, x1, y0, y1, plano, eixo]  eixo 'z' = fachada, 'x' = lateral
+const WIN = {
+  padrao: [[4.35, 10.3, 0, 2.5, 9.4, 'z'], [.5, 3.6, 0, 2.45, 9.4, 'z'], [7.0, 9.0, .5, 2.3, 0, 'x'], [.6, 2.6, .5, 2.3, 0, 'x']],
+  cobertura: [[4.3, 10.6, 0, 2.5, 6.0, 'z'], [.4, 3.7, 0, 2.45, 6.0, 'z'], [2.6, 5.4, .5, 2.3, 0, 'x'], [4.2, 7.8, 3.1, 5.4, 7.4, 'z'], [.6, 3.4, 3.1, 5.4, 7.4, 'z']],
+};
+function placeWindows() {
+  const u = cur.mode === 'unit' ? unitOf(cur.unit) : null, t = TOD[tod];
+  winL.forEach(l => l.intensity = 0);
+  if (!u) return wake();
+  const y0 = PAVIMENTOS[floorOf(u.piso)].y, p = POS[u.pos];
+  (u.n === 501 ? WIN.cobertura : WIN.padrao).forEach((w, i) => {
+    const [a, b, lo, hi, f, ax] = w, l = winL[i], ym = (lo + hi) / 2;
+    const ctr = ax === 'z' ? W(u.pos, y0, [(a + b) / 2, ym, f - .06]) : W(u.pos, y0, [f + .06, ym, (a + b) / 2]);
+    const n = ax === 'z' ? new THREE.Vector3(0, 0, -p.sz) : new THREE.Vector3(p.sx, 0, 0);
+    l.position.copy(ctr); l.width = b - a; l.height = hi - lo; l.lookAt(ctr.clone().add(n));
+    l.color.set(t.win[0]); l.intensity = t.win[1] * (i === 0 ? 1 : .8);
+  });
   wake();
 }
 // janelas acesas e luminárias: só vistas de fora; dentro do apartamento o vidro fica transparente
@@ -67,6 +116,8 @@ function applyGlow() {
   M.lampGlow.emissiveIntensity = t.lamp;
   for (const m of [M.lamp, M.pend]) m.emissiveIntensity = tod === 'noite' ? 1.4 : .4;
   M.ring.emissiveIntensity = tod === 'noite' ? 2 : .8;
+  M.spot.emissiveIntensity = tod === 'noite' ? 3 : tod === 'tarde' ? 1.2 : .5;
+  applyEnv(); placeWindows();
 }
 
 // ---------- qualidade: oclusão de ambiente (cantos e contatos) no modo realista ----------
@@ -75,6 +126,22 @@ const canHQ = renderer.extensions.has('EXT_color_buffer_float') || renderer.exte
 let hiQ = !isMobile && canHQ, userQ = false;
 try { const q = localStorage.getItem('cipo-q'); if (q) { hiQ = q === 'alta' && canHQ; userQ = true; } } catch (e) { }
 function setShadowSize(n) { if (sun.shadow.mapSize.x === n) return; sun.shadow.mapSize.set(n, n); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+// acabamento fotográfico: curva de contraste suave, vinheta leve e granulação fina
+const GRADE = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(l), c, 1.04);
+      vec2 d = vUv - 0.5; c *= 1.0 - 0.32 * smoothstep(0.32, 0.92, length(d * vec2(1.0, 0.82)));
+      c += (h(gl_FragCoord.xy) - 0.5) * 0.016;
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+};
 // o pós-processamento só é criado quando o modo Realista é usado (economiza memória no modo Leve)
 let composer = null;
 function getComposer() {
@@ -82,7 +149,11 @@ function getComposer() {
   composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { samples: 4, type: THREE.HalfFloatType }));
   composer.addPass(new RenderPass(scene, camera));
   const ao = new GTAOPass(scene, camera, 1, 1); ao.updateGtaoMaterial({ radius: .45, distanceExponent: 1.6, thickness: 1.2, scale: 1.1, samples: 12 }); ao.blendIntensity = .9;
-  composer.addPass(ao); composer.addPass(new OutputPass());
+  composer.addPass(ao);
+  // brilho suave em luminárias e janelas muito claras, como numa foto
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .18, .55, .95));
+  composer.addPass(new OutputPass());
+  composer.addPass(new ShaderPass(GRADE));
   composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight);
   return composer;
 }
@@ -113,6 +184,76 @@ function placeRig(u) {
     rig.forEach((l, i) => { l.position.set(...hp[i]); l.intensity = (i < 4 ? 5 : 3) * k; l.distance = 8; });
     fire.position.set(3.5, .6, 14.4); fire.intensity = 3;
   }
+}
+
+// ---------- plantas escaneadas (Poly Haven, CC0): só dentro da unidade visitada ----------
+const gltf = new GLTFLoader(), props = new THREE.Group(), propMats = new Set(); scene.add(props);
+let plantLib = null, propsFor = null;
+function loadPlants() {
+  plantLib ||= Promise.all(['potted_plant_02', 'potted_plant_04', 'pachira_aquatica_01', 'calathea_orbifolia_01', 'modern_arm_chair_01', 'mid_century_lounge_chair', 'coffee_table_round_01'].map(n =>
+    import(`../models/${n}/${n}.js`).then(m => gltf.parseAsync(glb(m.json, b64(m.bin)), `models/${n}/`)).then(g => [n, g.scene]))).then(Object.fromEntries).catch(e => { console.warn(e); return null; });
+  return plantLib;
+}
+// remonta um .glb em memória (cabeçalho + JSON + binário) para o carregador glTF
+function glb(json, bin) {
+  const enc = new TextEncoder(); let j = enc.encode(JSON.stringify(json)); const jp = (4 - j.length % 4) % 4, bp = (4 - bin.length % 4) % 4;
+  const total = 12 + 8 + j.length + jp + 8 + bin.length + bp, buf = new ArrayBuffer(total), dv = new DataView(buf), u = new Uint8Array(buf);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
+  dv.setUint32(12, j.length + jp, true); dv.setUint32(16, 0x4E4F534A, true); u.set(j, 20); u.fill(0x20, 20 + j.length, 20 + j.length + jp);
+  const o = 20 + j.length + jp; dv.setUint32(o, bin.length + bp, true); dv.setUint32(o + 4, 0x004E4942, true); u.set(bin, o + 8);
+  return buf;
+}
+// vaso de cerâmica torneado
+function planterPot(r, h, mat) {
+  const pts = [[0, 0], [r * .78, 0], [r * .82, h * .04], [r, h * .9], [r * 1.02, h], [r * .93, h], [r * .9, h * .93], [0, h * .93]].map(p => new THREE.Vector2(p[0], p[1]));
+  const m = new THREE.Mesh(new THREE.LatheGeometry(pts, 32), mat); m.castShadow = m.receiveShadow = true; return m;
+}
+function part(lib, file, names) {
+  const g = new THREE.Group();
+  for (const n of names) { const o = lib[file].getObjectByName(n).clone(); o.position.x = 0; o.position.z = 0; g.add(o); }
+  return g;
+}
+function makePlant(lib, s, top, i) {
+  const g = new THREE.Group();
+  if (top) { const p = lib.potted_plant_04.clone(); p.scale.setScalar(1.5); g.add(p); }
+  else if (s >= 1.15) { g.add(planterPot(.24, .42, M.planter)); const t = part(lib, 'pachira_aquatica_01', ['pachira_aquatica_01_bark_d', 'pachira_aquatica_01_leaves_d']); t.scale.setScalar(.72); t.position.y = .38; g.add(t); }
+  else if (s >= .95 && i % 2 === 0) { g.add(planterPot(.2, .36, i % 4 ? M.planterDark : M.planter)); const t = part(lib, 'pachira_aquatica_01', ['pachira_aquatica_01_bark_c', 'pachira_aquatica_01_leaves_c']); t.position.y = .33; g.add(t); }
+  else if (s >= .7) { const p = lib.potted_plant_02.clone(); p.scale.setScalar(Math.min(1.3, s * 1.15)); g.add(p); }
+  else { g.add(planterPot(.17, .26, M.planterDark)); const t = part(lib, 'calathea_orbifolia_01', ['calathea_orbifolia_01_a']); t.position.y = .24; g.add(t); }
+  g.rotation.y = i * 2.39;
+  g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; propMats.add(o.material); } });
+  return g;
+}
+const swapM = () => new Set([M.leafI, M.potI, M.armI, M.ctI, M.bookA, M.bookB, M.bookC, M.ceramic, M.ceramicDark]);
+function makeProp(lib, p) {
+  const g = new THREE.Group();
+  if (p.kind === 'arm') g.add(lib.modern_arm_chair_01.clone());
+  else if (p.kind === 'lounge') g.add(lib.mid_century_lounge_chair.clone());
+  else if (p.kind === 'ctable') { const t = lib.coffee_table_round_01.clone(); t.scale.setScalar(.8); g.add(t); }
+  else if (p.kind === 'decor') { const prev = getParent(); setParent(g); decor(0, p.top, 0, 1, false); setParent(prev); }
+  g.rotation.y = p.ry + (FRONT[p.kind] || 0);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; propMats.add(o.material); } });
+  g.position.copy(p.p); return g;
+}
+// correção de frente de cada modelo (graus em radianos) e altura do tampo das mesas trocadas
+const FRONT = { arm: 0, lounge: 0 };
+function setInterior(n) {
+  if (propsFor === n) return; propsFor = n;
+  props.clear(); const SW = swapM();
+  B.floors.forEach(f => f.group.children.forEach(o => { if (SW.has(o.material)) o.visible = true; }));
+  if (n == null || (!PLANTS[n] && !PROPS[n])) return wake();
+  return loadPlants().then(lib => {
+    if (!lib || propsFor !== n) return;
+    const fi = floorOf(unitOf(n).piso);
+    B.floors[fi].group.children.forEach(o => { if (SW.has(o.material)) o.visible = false; });
+    (PLANTS[n] || []).forEach((p, i) => { const g = makePlant(lib, p.s, p.top, i); g.position.copy(p.p); props.add(g); });
+    const list = PROPS[n] || [], hasCT = list.some(p => p.kind === 'ctable');
+    for (const p of list) {
+      if (p.kind === 'decor') { p.top = (hasCT && p.d.position.distanceTo(list.find(q => q.kind === 'ctable')?.d.position ?? p.d.position) < .6) ? .393 : p.d.position.y; p.p = p.p.clone().setY(PAVIMENTOS[fi].y); }
+      props.add(makeProp(lib, p));
+    }
+    applyEnv(); wake();
+  });
 }
 
 // ---------- pavimentos: os andares de cima sobem e saem de cena ----------
@@ -224,7 +365,7 @@ function setHash(h) { try { history.replaceState(null, '', '#' + h); } catch (e)
 // ---------- modos ----------
 function goBuilding() {
   document.body.classList.remove('intro'); hallMark.visible = false;
-  cur = { mode: 'building' }; card.classList.remove('on'); layout('building'); placeRig(null); markElev('building'); applyGlow();
+  cur = { mode: 'building' }; setInterior(null); card.classList.remove('on'); layout('building'); placeRig(null); markElev('building'); applyGlow();
   crumbs([['Edifício']]);
   chips(placeChips());
   setLabels([
@@ -237,7 +378,7 @@ function goBuilding() {
 }
 function goFloor(fi) {
   document.body.classList.remove('intro'); hallMark.visible = false;
-  const pv = PAVIMENTOS[fi]; cur = { mode: 'floor', fi }; card.classList.remove('on'); layout('floor', fi); placeRig(null); markElev(fi); applyGlow();
+  const pv = PAVIMENTOS[fi]; cur = { mode: 'floor', fi }; setInterior(null); card.classList.remove('on'); layout('floor', fi); placeRig(null); markElev(fi); applyGlow();
   crumbs([['Edifício', goBuilding], [pv.nome]]);
   const units = UNIDADES.filter(u => u.piso === pv.id);
   if (pv.id === 'garagem') {
@@ -259,7 +400,7 @@ function goUnit(n, room) {
   const u = unitOf(n), fi = floorOf(u.piso), pv = PAVIMENTOS[fi];
   const kind = u.n === 501 ? 'cobertura' : u.v.terrace === 'garden' ? 'padrao' : 'tipo', set = AMBIENTES[kind];
   const r = set[room] ? room : 'sala', v = set[r], first = cur.unit !== n;
-  cur = { mode: 'unit', unit: n, fi, room: r }; card.classList.remove('on'); layout('inside'); placeRig(u); markElev(fi); applyGlow();
+  cur = { mode: 'unit', unit: n, fi, room: r }; setInterior(n); card.classList.remove('on'); layout('inside'); placeRig(u); markElev(fi); applyGlow();
   crumbs([['Edifício', goBuilding], [pv.nome, () => goFloor(fi)], ['Apto ' + n, () => goUnit(n, 'sala')], [v[0]]]);
   chips([['back', 'Sair do apartamento'], ...Object.entries(set).filter(([k]) => k !== 'lateral' || (u.v.side > 3)).map(([k, x]) => ['room:' + k, x[0], k === r])]);
   setLabels(ROTULOS[kind].filter(([, , k]) => k !== r).map(([t, p, k]) => [t, W(u.pos, pv.y, p), k ? () => goUnit(n, k) : null, 'room']));
@@ -276,7 +417,7 @@ const hallMark = (() => {
 })();
 function goPlace(k) {
   document.body.classList.remove('intro');
-  const v = LUGARES[k]; cur = { mode: 'place', place: k }; layout('inside'); placeRig(null); markElev(k === 'garagem' ? 0 : 'building'); applyGlow();
+  const v = LUGARES[k]; cur = { mode: 'place', place: k }; setInterior(null); layout('inside'); placeRig(null); markElev(k === 'garagem' ? 0 : 'building'); applyGlow();
   crumbs([['Edifício', goBuilding], [v.n]]);
   chips([['building', 'Edifício'], ...placeChips(k)]);
   hallMark.visible = k === 'hall';
@@ -334,7 +475,7 @@ function swatches(el, list, cb) {
   el.innerHTML = list.map((o, i) => `<button data-i="${i}" class="${i ? '' : 'on'}"><i style="background:${o.c}"></i>${o.n}</button>`).join('');
   el.onclick = e => { const b = e.target.closest('button'); if (!b) return; el.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); cb(list[+b.dataset.i]); };
 }
-swatches($('#swFloor'), FLOORS, o => { setFloorFinish(o.c); wake(); }); swatches($('#swWall'), WALLS, o => { setWallFinish(o.c); wake(); });
+swatches($('#swFloor'), FLOORS, o => { setFloorFinish(o); wake(); }); swatches($('#swWall'), WALLS, o => { setWallFinish(o.c); wake(); });
 const qEl = $('#swQ');
 qEl.innerHTML = [['alta', 'Realista'], ['leve', 'Leve']].map(([k, n]) => `<button data-q="${k}"${k === 'alta' && !canHQ ? ' disabled title="Indisponível neste aparelho"' : ''}>${n}</button>`).join('');
 function setQuality(h, byUser) {
@@ -354,7 +495,8 @@ $('#aboutBody').innerHTML = `
   <h3>Interpretado das imagens públicas</h3><ul>${li(TRANSPARENCIA.interpretado)}</ul>
   <h3>Estimado nesta demonstração</h3><ul>${li(TRANSPARENCIA.estimado)}</ul>
   <h3>Não divulgado</h3><ul>${li(TRANSPARENCIA.desconhecido)}</ul>
-  <p class="src">Fonte: <a href="${FONTE_URL}" target="_blank" rel="noopener">página oficial da Casa Cipó</a></p>`;
+  <p class="src">Fonte: <a href="${FONTE_URL}" target="_blank" rel="noopener">página oficial da Casa Cipó</a></p>
+  <p class="src">Plantas, poltronas, mesa de centro, pisos, lâminas de madeira e céus em HDRI: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p>`;
 $('#aboutBtn').onclick = () => $('#about').classList.add('on');
 $('#aboutX').onclick = () => $('#about').classList.remove('on');
 $('#about').onclick = e => { if (e.target.id === 'about') $('#about').classList.remove('on'); };
@@ -434,7 +576,7 @@ function loop(now) {
 (async () => {
   let step = 0; const prog = t => { loadT.textContent = t; $('#lp').style.width = Math.min(100, ++step / 8 * 100) + '%'; };
   prog('Preparando materiais…'); await new Promise(r => setTimeout(r, 30));
-  buildMaterials();
+  await buildMaterials();
   B = await buildBuilding(scene, prog);
   frame = makeFrame();
   scene.traverse(o => { if (o.userData.flame) flames.push(o); });
@@ -451,6 +593,17 @@ function loop(now) {
     orbit(true, { min: 16, max: 140 }); controls.autoRotate = true; controls.autoRotateSpeed = .45;
   }
   renderer.setAnimationLoop(loop);
+  // baixa plantas e móveis em segundo plano no computador; no celular, só ao entrar num apartamento (economiza dados)
+  if (!isMobile && !(navigator.connection && navigator.connection.saveData)) setTimeout(loadPlants, 1500);
   const ld = $('#load'); ld.style.opacity = 0; setTimeout(() => ld.remove(), 800);
-  window.__app = { renderer, scene, B, goFloor, goUnit, goPlace, goBuilding, setTOD, state: () => cur };
+  // settle: conclui animações em curso e desenha um quadro (usado em testes e capturas)
+  const settle = async () => {
+    const rt = await loadHDR(tod); if (rt) { scene.environment = rt.texture; applyEnv(); }
+    if (cur.mode === 'unit') { propsFor = null; await setInterior(cur.unit); }
+    if (anim) { camera.position.copy(anim.p1); controls.target.copy(anim.t1); const d = anim.done; anim = null; d && d(); }
+    for (const l of lifts) { l.obj.position.y = l.to; if (l.hideAtEnd) l.obj.visible = false; } lifts.length = 0;
+    syncCeils(); controls.update(); placeRig(cur.unit ? unitOf(cur.unit) : null);
+    if (hiQ) getComposer().render(); else renderer.render(scene, camera);
+  };
+  window.__app = { renderer, scene, camera, controls, B, goFloor, goUnit, goPlace, goBuilding, setTOD, settle, state: () => cur };
 })().catch(err => { loadT.textContent = 'Não foi possível montar a cena neste aparelho.'; console.error(err); });
