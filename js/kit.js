@@ -108,10 +108,12 @@ export function tree(x, z, s = 1, kind = 'round', y = 0) {
     foliage(x, y + 3.2 * s, z, 1.3 * s, 1.0 * s, 1.3 * s, Math.round(100 * s), kind === 'blossom' ? M.blossomCard : M.leafCard2, .85 * s);
   }
 }
-export function chair(x, z, ry, mat = M.terra, y = 0) {
-  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; P.add(g);
-  rbox(.46, .07, .46, mat, 0, .46, 0, { parent: g, r: .03 }); rbox(.46, .42, .06, mat, 0, .7, -.2, { parent: g, r: .025 });
-  for (const [a, b] of [[-.19, -.19], [.19, -.19], [-.19, .19], [.19, .19]]) box(.03, .45, .03, M.dark, a, .22, b, { parent: g });
+// cadeira de jantar; dentro da unidade visitada vira modelo escaneado (swap)
+export function chair(x, z, ry, mat = M.terra, y = 0, swap = true) {
+  const sw = swap && UT != null, g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; P.add(g);
+  rbox(.46, .07, .46, sw ? M.chairI : mat, 0, .46, 0, { parent: g, r: .03 }); rbox(.46, .42, .06, sw ? M.chairI : mat, 0, .7, -.2, { parent: g, r: .025 });
+  for (const [a, b] of [[-.19, -.19], [.19, -.19], [-.19, .19], [.19, .19]]) box(.03, .45, .03, sw ? M.chairLegI : M.dark, a, .22, b, { parent: g });
+  if (sw) propMark('dchair', x, y, z, ry);
 }
 // livros empilhados, vaso de cerâmica e um galho: o que faz a mesa parecer de alguém
 export function decor(x, y, z, s = 1, mark = true) {

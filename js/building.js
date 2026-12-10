@@ -160,10 +160,20 @@ function site(top, base) {
   for (let x = -4; x < 31; x += .3) spots.push([x + R() * .2, -.72 + R() * .12, 16.6 + R() * .9], [x + R() * .2, .75 + R() * .06, 15.9 + R() * .3]);
   for (let z = -15; z < 16; z += .3) if (z < 3.5 || z > 8.5) spots.push([31.2 + R() * .9, -.72 + R() * .12, z + R() * .2]);
   block(-4.4, 31.2, -2.4, -.75, 16.5, 17.6, M.hedge); block(31.1, 32.2, -2.4, -.75, -15.5, 3.5, M.hedge); block(31.1, 32.2, -2.4, -.75, 8.5, 16.2, M.hedge); block(-4.4, 31.2, .45, .75, 15.85, 16.25, M.hedge);
-  const hy = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.21, 1), M.flower, spots.length);
-  const m = new THREE.Matrix4(), c = new THREE.Color();
-  spots.forEach(([x, y, z], i) => { m.makeTranslation(x, y, z); hy.setMatrixAt(i, m); const w = R(); c.setHSL(.6 + R() * .04, w < .5 ? .1 : .3 + R() * .2, w < .5 ? .86 : .7 + R() * .1); hy.setColorAt(i, c); });
-  hy.castShadow = true; base.add(hy);
+  // hortênsias: cada touceira tem três cabeças de flor (florzinhas em textura) e folhas largas em volta
+  const heads = spots.length * 3, hy = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.13, 2), M.flower, heads);
+  const lv = new THREE.InstancedMesh(new THREE.PlaneGeometry(.42, .42), M.leafCard2, spots.length * 3);
+  const m = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion(), e = new THREE.Euler(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
+  spots.forEach(([x, y, z], i) => {
+    const w = R(), hue = w < .35 ? [.62, .06, .93] : w < .8 ? [.6 + R() * .03, .5 + R() * .15, .72] : [.78 + R() * .04, .42, .76];
+    for (let k = 0; k < 3; k++) {
+      const s = .75 + R() * .5; pv.set(x + (R() - .5) * .3, y + (R() - .3) * .14, z + (R() - .5) * .22); e.set(R() * 6, R() * 6, R() * 6); q.setFromEuler(e); sv.set(s, s * .85, s);
+      m.compose(pv, q, sv); hy.setMatrixAt(i * 3 + k, m); c.setHSL(hue[0], hue[1], hue[2] * (.92 + R() * .1)); hy.setColorAt(i * 3 + k, c);
+      e.set(-.9 + R() * .5, R() * 6.3, 0); q.setFromEuler(e); sv.setScalar(.8 + R() * .5); pv.set(x + (R() - .5) * .35, y - .1 - R() * .1, z + (R() - .5) * .3);
+      m.compose(pv, q, sv); lv.setMatrixAt(i * 3 + k, m);
+    }
+  });
+  hy.castShadow = true; base.add(hy); base.add(lv);
   // serra ao fundo: colinas suaves com araucárias, que a névoa dissolve
   const hills = new THREE.PlaneGeometry(560, 560, 90, 90); hills.rotateX(-Math.PI / 2);
   const hp = hills.attributes.position, hH = (x, z) => { const r = Math.hypot(x - 12, z), t = Math.min(1, Math.max(0, (r - 95) / 170)); const n = .6 + .4 * Math.sin(x * .021 + 1.3) * Math.cos(z * .017 - .4) + .15 * Math.sin(x * .07) * Math.sin(z * .05); return r < 95 ? -6 : -2.46 + t * t * (3 - 2 * t) * 34 * n; };
@@ -185,12 +195,16 @@ function site(top, base) {
   for (const [x, z, s, k] of [[-10, 8, 1.3, 'araucaria'], [-12, -6, 1.5, 'araucaria'], [40, 0, 1.4, 'araucaria'], [44, 22, 1.2, 'pine'], [-8, 26, 1.3, 'pine'], [24, 44, 1.5, 'araucaria'], [-30, 10, 1.4, 'pine'], [-14, -24, 1.4, 'araucaria'], [16, -24, 1.3, 'pine']]) tree(x, z, s, k, lvl(x, z));
   // jardim (sobre o lote)
   setParent(top);
-  for (let i = 0; i < 7; i++) { const x = 2 + i * 3.6 + (i > 2 ? 1.5 : 0), z = 13.1 + Math.sin(i * 1.3) * .5; const w = mesh(new THREE.CircleGeometry(1.2, 24), M.water, x, .015, z); w.rotation.x = -Math.PI / 2; w.scale.set(1.9, 1, .55); w.castShadow = false; }
+  for (let i = 2; i < 7; i++) { // os dois primeiros espelhos d'água dariam sob o estar do fogo de chão
+    const x = 2 + i * 3.6 + (i > 2 ? 1.5 : 0), z = 13.1 + Math.sin(i * 1.3) * .5;
+    const w = mesh(new THREE.CircleGeometry(1.2, 40), M.water, x, .02, z); w.rotation.x = -Math.PI / 2; w.scale.set(1.9, 1, .55); w.castShadow = false;
+    const r = mesh(new THREE.RingGeometry(1.2, 1.3, 40), M.stoneDark, x, .045, z); r.rotation.x = -Math.PI / 2; r.scale.set(1.9, 1, .55); r.castShadow = false;
+  }
   block(11.6, 13.6, 0, .14, 11.6, 14.6, M.panel);
   for (const [x, z] of [[12.3, 15.2], [12.9, 15.6]]) block(x - .45, x + .45, 0, .05, z - .25, z + .25, M.walk, { cast: false });
   // Estar Fogo de Chão
-  cyl(.6, .7, .3, M.stoneDark, 3.5, .15, 14.4); const pit = cyl(.42, .42, .05, M.flame, 3.5, .31, 14.4); pit.userData.flame = true;
-  for (const a of [.6, 2.1, 3.6, 5.1]) { const g = new THREE.Group(); g.position.set(3.5 + Math.sin(a) * 1.6, 0, 14.4 + Math.cos(a) * 1.4); g.rotation.y = a + Math.PI; top.add(g); rbox(.72, .4, .72, M.porch, 0, .2, 0, { parent: g, r: .1 }); rbox(.72, .36, .16, M.porch, 0, .55, -.3, { parent: g, r: .07 }); }
+  cyl(.6, .7, .3, M.pitStone, 3.5, .15, 14.4); const pit = cyl(.42, .42, .05, M.flame, 3.5, .31, 14.4); pit.userData.flame = true;
+  for (const a of [.6, 2.1, 3.6, 5.1]) loungeOut(3.5 + Math.sin(a) * 1.75, 14.4 + Math.cos(a) * 1.5, a + Math.PI, top);
   // playground
   block(2.5, 8.5, 0, .03, -15.0, -11.9, M.walk, { cast: false });
   for (const x of [3, 6]) block(x - .07, x + .07, 0, 2.1, -13.47, -13.33, M.panel); block(2.9, 6.1, 2.0, 2.14, -13.47, -13.33, M.panel);
@@ -199,7 +213,7 @@ function site(top, base) {
   const slide = mesh(new THREE.CylinderGeometry(.28, .28, 2.2, 14), M.sage, 7.8, .7, -12.2); slide.rotation.x = 1.15;
   // Estar da Magnólia
   tree(22, -13.6, 1.1, 'blossom');
-  for (const a of [.3, 1.9, 3.5, 5.1]) { const g = new THREE.Group(); g.position.set(22 + Math.sin(a) * 2.2, 0, -13.2 + Math.cos(a) * 1.7); g.rotation.y = a + Math.PI; top.add(g); rbox(.72, .4, .72, M.porch, 0, .2, 0, { parent: g, r: .1 }); rbox(.72, .36, .16, M.porch, 0, .55, -.3, { parent: g, r: .07 }); }
+  for (const a of [.3, 1.9, 3.5, 5.1]) loungeOut(22 + Math.sin(a) * 2.2, -13.2 + Math.cos(a) * 1.7, a + Math.PI, top);
   block(19.4, 24.6, 0, .03, -15.2, -11.9, M.walk, { cast: false });
   // pergolado da esquina
   for (const [x, z] of [[27.4, 12.2], [30.2, 12.2], [27.4, 15.2], [30.2, 15.2]]) block(x - .1, x + .1, 0, 2.7, z - .1, z + .1, M.panel);
@@ -261,4 +275,17 @@ export async function buildBuilding(scene, progress = () => { }) {
   const top = mergeGroup(topRaw, { site: 'top' }), base = mergeGroup(baseRaw, { site: 'base' });
   scene.add(top); scene.add(base);
   return { floors, roof: roofM, top, base };
+}
+
+// poltrona de área externa: estrutura de teca, almofadas de tecido náutico e uma almofada solta
+function loungeOut(x, z, ry, parent) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; parent.add(g); const o = { parent: g };
+  // estrutura vazada: pés, quadro do assento, braços finos e encosto com travessa
+  for (const [a, b] of [[-.37, -.35], [.37, -.35], [-.37, .35], [.37, .35]]) box(.05, .56, .05, M.teak, a, .28, b, o);
+  box(.79, .05, .75, M.teak, 0, .27, 0, o);
+  for (const sx of [-1, 1]) { box(.07, .04, .8, M.teak, sx * .37, .57, 0, o); box(.05, .3, .05, M.teak, sx * .37, .42, .35, o); }
+  box(.79, .06, .05, M.teak, 0, .82, -.37, o); for (const sx of [-1, 1]) box(.05, .3, .05, M.teak, sx * .37, .7, -.37, o);
+  rbox(.66, .13, .7, M.outFab, 0, .32, .04, { ...o, r: .05 });
+  const b = rbox(.66, .44, .14, M.outFab, 0, .58, -.25, { ...o, r: .06 }); b.rotation.x = -.14;
+  const p = rbox(.36, .32, .11, (x * 7 + z) % 2 > 1 ? M.pillowA : M.outFab2, .12, .55, -.13, { ...o, r: .05 }); p.rotation.set(-.3, .2, .12);
 }

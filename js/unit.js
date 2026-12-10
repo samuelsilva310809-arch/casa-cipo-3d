@@ -75,7 +75,7 @@ export function buildUnit(v, ceil) {
   // aparador ripado com tampo de pedra e rodapé recuado
   box(.86, .08, 2.06, M.dark, 8.45, .04, 6.2); box(.96, .79, 2.16, M.panel, 8.45, .475, 6.2);
   for (let i = 0; i < 40; i++) { const z = 5.14 + i * 2.12 / 39; box(.02, .74, .028, M.panel, 7.96, .475, z, { cast: false }); box(.02, .74, .028, M.panel, 8.94, .475, z, { cast: false }); }
-  box(1.02, .03, 2.22, M.white, 8.45, .885, 6.2);
+  box(1.02, .03, 2.22, M.white, 8.45, .885, 6.2); propMark('vase', 8.4, .9, 5.55, 0);
   plant(8.6, 6.9, .55, 0, .9);
   curtain(4.4, 5.0, 9.28); curtain(9.7, 10.3, 9.28); curtain(.5, 1.1, 9.28); curtain(3.0, 3.6, 9.28); curtainZ(.1, .6, 1.0); curtainZ(.1, 2.2, 2.6); curtainZ(.1, 7.0, 7.4); curtainZ(.1, 8.6, 9.0);
   box(.4, H, 1.9, M.dark, 8.8, H / 2, 8.3);
@@ -124,7 +124,7 @@ export function buildUnit(v, ceil) {
     } else plant(-.9, 6.6, 1.1);
     plant(.4, 11.2, 1.3);
   } else {
-    chair(2.2, 10.2, Math.PI, M.chairLight); chair(3.0, 10.2, Math.PI, M.chairLight); cyl(.25, .25, .5, M.panel, 2.6, .25, 10.5);
+    chair(2.2, 10.2, Math.PI, M.chairLight, 0, false); chair(3.0, 10.2, Math.PI, M.chairLight, 0, false); cyl(.25, .25, .5, M.panel, 2.6, .25, 10.5);
     plant(10.4, 10.4, 1.0); plant(5.6, 10.55, .8);
   }
 }

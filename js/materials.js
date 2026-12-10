@@ -116,11 +116,11 @@ export function tex(cv, rx = 1, ry = 1) {
 
 // texturas físicas geradas para a cena (cor, relevo e rugosidade); a cor final vem do material
 const T = {}, TL = new THREE.TextureLoader();
-async function loadTex() {
-  const list = ['ph_oak_c', 'ph_oak_n', 'ph_oak_r', 'ph_lam_c', 'ph_lam_n', 'ph_lam_r', 'ph_veneer_c', 'ph_veneer_n', 'ph_veneer_r', 'ph_woak_c', 'ph_woak_n', 'ph_woak_r', 'ph_trav_c', 'ph_trav_n', 'ph_trav_r', 'art1', 'art2', 'linen_c', 'linen_n', 'boucle_c', 'boucle_n', 'plaster_c', 'plaster_n', 'stone_c', 'wool_c', 'wool_n'];
+async function loadTex(onTex) {
+  const list = ['hydrangea', 'water_n', 'ph_oak_c', 'ph_oak_n', 'ph_oak_r', 'ph_lam_c', 'ph_lam_n', 'ph_lam_r', 'ph_veneer_c', 'ph_veneer_n', 'ph_veneer_r', 'ph_woak_c', 'ph_woak_n', 'ph_woak_r', 'ph_trav_c', 'ph_trav_n', 'ph_trav_r', 'art1', 'art2', 'linen_c', 'linen_n', 'boucle_c', 'boucle_n', 'plaster_c', 'plaster_n', 'stone_c', 'wool_c', 'wool_n'];
   await Promise.all([...list, 'leaf_a.png', 'leaf_b.png', 'leaf_pine.png', 'leaf_vine.png', 'leaf_blossom.png'].map(async f => {
     const k = f.replace('.png', ''), t = await TL.loadAsync('tex/' + (f.endsWith('.png') ? f : f + '.jpg')); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso;
-    t.colorSpace = k.endsWith('_c') || k.startsWith('art') || k.startsWith('leaf') ? THREE.SRGBColorSpace : THREE.NoColorSpace; T[k] = t;
+    t.colorSpace = k.endsWith('_c') || k.startsWith('art') || k.startsWith('leaf') || k === 'hydrangea' ? THREE.SRGBColorSpace : THREE.NoColorSpace; T[k] = t; onTex && onTex();
   }));
 }
 const rep = (t, r) => { const c = t.clone(); c.repeat.set(r, r); c.needsUpdate = true; return c; };
@@ -134,8 +134,8 @@ export const WALLS = [{ n: 'Verde sálvia', c: '#8f9c86' }, { n: 'Areia', c: '#c
 
 const S = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .85, ...o });
 export const M = {};
-export async function buildMaterials() {
-  await loadTex();
+export async function buildMaterials(onTex) {
+  await loadTex(onTex);
   Object.assign(M, {
     floor: S('#ffffff', { roughness: 1, map: T.ph_oak_c, normalMap: T.ph_oak_n, roughnessMap: T.ph_oak_r }),
     ceil: S('#e3d2bf', { roughness: 1, map: T.ph_woak_c, normalMap: T.ph_woak_n, roughnessMap: T.ph_woak_r, normalScale: new THREE.Vector2(.5, .5) }),
@@ -170,9 +170,11 @@ export async function buildMaterials() {
     pineCard: S('#fff', { map: T.leaf_pine, alphaTest: .5, side: THREE.DoubleSide, roughness: .85 }),
     blossomCard: S('#fff', { emissive: '#2a1f24', map: T.leaf_blossom, alphaTest: .5, side: THREE.DoubleSide, roughness: .8 }),
     vineCard: S('#fff', { map: T.leaf_vine, alphaTest: .5, side: THREE.DoubleSide, roughness: .7 }),
-    flower: S('#fff', { map: tex(flowerCanvas()), roughness: .9 }),
+    flower: S('#fff', { map: rep(T.hydrangea, 2), roughness: .85 }),
+    teak: S('#7a6656', { roughness: .7, map: T.ph_veneer_c, normalMap: T.ph_veneer_n }), outFab: fabricM('#e7e1d5', 'linen', 2), outFab2: fabricM('#c9bda8', 'linen', 2),
     curtain: new THREE.MeshStandardMaterial({ map: tex(curtainCanvas()), transparent: true, opacity: .72, side: THREE.DoubleSide, roughness: 1, depthWrite: false }),
-    water: S('#6f8f93', { roughness: .15, metalness: .2 }),
+    // espelho d'água: reflexo do céu com ondulação suave
+    water: new THREE.MeshPhysicalMaterial({ color: '#26352d', roughness: .14, metalness: 0, normalMap: rep(T.water_n, 3), normalScale: new THREE.Vector2(.15, .15), clearcoat: .5, clearcoatRoughness: .08, envMapIntensity: .32 }),
     pot: S('#d9d2c5'), potI: S('#d9d2c5'), planter: S('#cfc8bc', { roughness: .8, map: T.plaster_c, normalMap: T.plaster_n }), planterDark: S('#4a4540', { roughness: .55 }), sheet: fabricM('#f2eee6', 'linen', 3), pillow: fabricM('#f5f2eb', 'linen', 2), duv1: fabricM('#cbb9a0'), duv2: fabricM('#dcd3c4'), duv3: fabricM('#a9b19c'),
     lamp: S('#f3e7cf', { emissive: '#ffcf8a', emissiveIntensity: .35 }),
     ring: S('#3a2f27', { emissive: '#ffcf8a', emissiveIntensity: .8 }),
@@ -193,6 +195,7 @@ export async function buildMaterials() {
   for (const k in tile) M[k].userData.tile = tile[k];
   M.hedge.userData.tile = .55;
   M.leafI = M.leafCard.clone(); M.armI = M.tan.clone(); M.ctI = M.greenTop.clone();
+  M.chairI = M.terra.clone(); M.chairLegI = M.dark.clone(); M.pitStone = M.stoneDark.clone(); M.teak.userData.tile = 1.2;
   // relevo a partir da própria textura: frestas entre tábuas, pedras e telhas
   for (const [k, b] of [['clad', 1.6], ['stone', 2], ['stoneDark', 2], ['wallStone', 3], ['slate', 2], ['hedge', 2.5], ['grass', 1.5]]) { M[k].bumpMap = M[k].map; M[k].bumpScale = b; }
   return M;

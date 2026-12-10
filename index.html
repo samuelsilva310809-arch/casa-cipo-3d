@@ -5,6 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Casa Cipó 3D conceitual</title>
 <meta name="claude:search" content="Apresentação 3D conceitual e interativa de um edifício residencial em Gramado, montada a partir de plantas e imagens públicas. O visitante abre com o prédio girando, escolhe pavimentos num painel de elevador, abre a ficha de cada apartamento com número e área, entra para andar pelos ambientes e visita hall, garagem e jardins de dia, ao entardecer ou à noite. Também chamado de maquete eletrônica, tour virtual ou stand de vendas digital.">
+<!-- prévia do link (WhatsApp, Instagram, LinkedIn) -->
+<meta name="description" content="Tour 3D interativo da Casa Cipó, em Gramado/RS: escolha o pavimento, entre nos apartamentos e veja os ambientes de dia, ao entardecer e à noite.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Casa Cipó · Tour 3D interativo">
+<meta property="og:description" content="Escolha o andar, entre nos apartamentos e passeie pelos ambientes, de dia, ao entardecer e à noite.">
+<meta property="og:image" content="https://casa-cipo-3d.vercel.app/og.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:url" content="https://casa-cipo-3d.vercel.app/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#17201b">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<script>
+// métricas de acesso (Vercel Web Analytics): só carrega quando hospedado fora do claude.ai
+window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+if (!/claude|localhost|127\.0\.0\.1|usercontent/.test(location.hostname)) { var s = document.createElement('script'); s.defer = true; s.src = '/_vercel/insights/script.js'; document.head.appendChild(s); }
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -34,6 +51,7 @@ svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-widt
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9M12 8v4l3 2M21 3v6h-6"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-wa" viewBox="0 0 24 24"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19.1z"/><path d="M9 9.2c.3 2.3 2.4 4.6 5.6 5.6l1-1.3-1.8-.9-.8.8c-1-.4-2.1-1.4-2.6-2.5l.8-.8-.8-1.8z"/></symbol>
 </svg>
 <style>
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
@@ -128,6 +146,26 @@ body.intro .ui{opacity:0;pointer-events:none;transform:translateY(8px)}
 #intro small{display:block;margin-top:18px;font-size:12px;color:var(--sand2)}
 body:not(.intro) #intro{opacity:0;pointer-events:none}
 body:not(.intro) #intro>div{pointer-events:none}
+/* venda: selos de situação, WhatsApp, planta */
+#card .tag.st{border-color:transparent;font-weight:500;color:#1b241e}
+#card .tag.ok{background:#9fc49a}#card .tag.res{background:#e2c27f}#card .tag.sold{background:#c9a3a0}
+.lbl.unit.st-sold{background:rgba(120,110,105,.85);color:#efe7d8;text-decoration:line-through}
+.lbl.unit.st-res{background:#e2c27f}
+#card .wa{display:flex;align-items:center;justify-content:center;gap:8px;height:44px;margin-top:8px;border-radius:10px;background:#2f6b48;color:#efe7d8;text-decoration:none;font-weight:500}
+#wa{position:fixed;right:12px;bottom:calc(86px + var(--sab));display:flex;align-items:center;gap:8px;height:46px;padding:0 16px;border-radius:999px;background:#2f6b48;color:#efe7d8;text-decoration:none;font-weight:500;box-shadow:0 10px 30px rgba(0,0,0,.3);z-index:2}
+#wa[hidden]{display:none}
+#plan{position:fixed;inset:0;background:rgba(10,14,12,.6);display:none;place-items:center;z-index:6;padding:14px}
+#plan.on{display:grid}
+#plan .panel{width:min(720px,100%);max-height:calc(100% - 20px);overflow:auto;padding:16px;background:#1d2721}
+#plan .ph{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+#plan h2{margin:0;font-size:22px;font-weight:500}#plan .ph p{margin:2px 0 10px;color:var(--sand2);font-size:14px}
+#planX{height:40px;width:40px;border-radius:10px;border:1px solid var(--line);background:transparent;cursor:pointer;display:grid;place-items:center;flex:none}
+#planImg{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain;border-radius:10px}
+#plan .pf{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:10px}
+#plan .pf p{margin:0;font-size:12.5px;color:var(--sand2)}
+#planDl{flex:none;height:40px;padding:0 14px;border-radius:10px;background:var(--wood);color:#1b241e;display:grid;place-items:center;text-decoration:none;font-weight:500;font-size:14px}
+body.stand #foot{opacity:.7}
+#lpct{font-size:12px!important;margin-top:8px!important;font-variant-numeric:tabular-nums}
 /* carregamento */
 #load{position:fixed;inset:0;display:grid;place-items:center;background:#17201b;transition:opacity .7s;z-index:9}
 #load b{display:block;font-size:30px;font-weight:300;letter-spacing:1px;text-align:center}
@@ -180,6 +218,7 @@ body:not(.intro) #intro>div{pointer-events:none}
   #hint{top:calc(78px + var(--sat))}
   #intro{padding-bottom:calc(36px + var(--sab))}
 }
+@media (max-width:700px){ #wa{right:auto;left:12px;bottom:calc(196px + var(--sab));height:44px} #wa span{display:none} #wa{width:44px;padding:0;justify-content:center} #plan .pf{flex-direction:column;align-items:stretch} }
 @media (max-width:420px){
   #foot{font-size:9.5px;left:8px;right:8px}
   #bar{bottom:calc(44px + var(--sab))}
@@ -187,7 +226,7 @@ body:not(.intro) #intro>div{pointer-events:none}
 }
 </style>
 <canvas id="c" aria-label="Cena 3D do edifício"></canvas>
-<div id="load"><div><b>Casa Cipó</b><span id="lt">Carregando…</span><div class="bar"><i id="lp"></i></div></div></div>
+<div id="load"><div><b>Casa Cipó</b><span id="lt">Carregando…</span><div class="bar"><i id="lp"></i></div><span id="lpct">0%</span></div></div>
 
 <header id="head" class="panel ui"><div id="mark"><svg class="i"><use href="#i-bld"/></svg></div><div><h1>Casa Cipó</h1><nav id="crumb" aria-label="Onde você está"></nav></div></header>
 <div id="tools" class="panel ui">
@@ -206,6 +245,12 @@ body:not(.intro) #intro>div{pointer-events:none}
 <div id="hint" class="panel" style="opacity:0"></div>
 <aside id="card" class="panel" aria-live="polite"></aside>
 <p id="foot" class="ui"><b>Experiência 3D conceitual desenvolvida pelo Casa 3D Studio.</b> Demonstração independente, sem aprovação ou vínculo oficial com a incorporadora.</p>
+<a id="wa" class="ui" hidden target="_blank" rel="noopener"><svg class="i"><use href="#i-wa"/></svg><span>Falar com corretor</span></a>
+<div id="plan" role="dialog" aria-modal="true" aria-labelledby="planH"><div class="panel">
+  <div class="ph"><div><h2 id="planH">Planta</h2><p id="planS"></p></div><button id="planX" aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <img id="planImg" alt="Planta da unidade vista de cima">
+  <div class="pf"><p>Planta ilustrativa gerada a partir do 3D conceitual, sem escala. Medidas e layout oficiais: consulte a incorporadora.</p><a id="planDl">Baixar imagem</a></div>
+</div></div>
 <div id="bar" class="ui"><nav id="ctx" class="panel empty"></nav><nav id="elev" class="panel" aria-label="Pavimentos"></nav></div>
 
 <div id="intro"><div>

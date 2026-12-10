@@ -11,6 +11,14 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PLANTS, PROPS, decor, setParent, getParent } from './kit.js';
+import { CONTATO, STATUS, STUDIO } from './config.js';
+
+// ---------- venda: situação das unidades, WhatsApp do corretor, métricas ----------
+const ST = { disponivel: ['Disponível', 'ok'], reservado: ['Reservado', 'res'], vendido: ['Vendido', 'sold'] };
+const stOf = n => ST[STATUS[n]] || null;
+const waLink = n => CONTATO.whatsapp ? `https://wa.me/${CONTATO.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(CONTATO.mensagem.replace('{apto}', n))}` : null;
+const track = (name, data) => { try { window.va && window.va('event', { name, data }); } catch (e) { } };
+const STAND = location.hash === '#stand'; // modo stand: tela no estande, volta sozinho ao prédio girando
 import { buildMaterials, M, setAniso, FLOORS, WALLS, setFloorFinish, setWallFinish, WALKABLE } from './materials.js';
 import { buildBuilding } from './building.js';
 import { PAVIMENTOS, UNIDADES, POS, AMBIENTES, LUGARES, ROTULOS, TRANSPARENCIA, FONTE_URL, EYE, DIM } from './data.js';
@@ -187,10 +195,12 @@ function placeRig(u) {
 }
 
 // ---------- plantas escaneadas (Poly Haven, CC0): só dentro da unidade visitada ----------
-const gltf = new GLTFLoader(), props = new THREE.Group(), propMats = new Set(); scene.add(props);
+// no celular as texturas dos modelos vêm na versão leve (512 px)
+const gManager = new THREE.LoadingManager(); gManager.setURLModifier(u => isMobile ? u.replace('_1k.jpg', '_512.jpg') : u);
+const gltf = new GLTFLoader(gManager), props = new THREE.Group(), propMats = new Set(); scene.add(props);
 let plantLib = null, propsFor = null;
 function loadPlants() {
-  plantLib ||= Promise.all(['potted_plant_02', 'potted_plant_04', 'pachira_aquatica_01', 'calathea_orbifolia_01', 'modern_arm_chair_01', 'mid_century_lounge_chair', 'coffee_table_round_01'].map(n =>
+  plantLib ||= Promise.all(['potted_plant_02', 'potted_plant_04', 'pachira_aquatica_01', 'calathea_orbifolia_01', 'modern_arm_chair_01', 'mid_century_lounge_chair', 'coffee_table_round_01', 'dining_chair_02', 'ceramic_vase_03', 'stone_fire_pit'].map(n =>
     import(`../models/${n}/${n}.js`).then(m => gltf.parseAsync(glb(m.json, b64(m.bin)), `models/${n}/`)).then(g => [n, g.scene]))).then(Object.fromEntries).catch(e => { console.warn(e); return null; });
   return plantLib;
 }
@@ -224,12 +234,25 @@ function makePlant(lib, s, top, i) {
   g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; propMats.add(o.material); } });
   return g;
 }
-const swapM = () => new Set([M.leafI, M.potI, M.armI, M.ctI, M.bookA, M.bookB, M.bookC, M.ceramic, M.ceramicDark]);
+const swapM = () => new Set([M.leafI, M.potI, M.armI, M.ctI, M.chairI, M.chairLegI, M.bookA, M.bookB, M.bookC, M.ceramic, M.ceramicDark]);
+// peças externas escaneadas (fogo de chão), colocadas uma vez quando a biblioteca chega
+let extDone = false;
+function setExterior(lib) {
+  if (extDone || !lib || !B) return; extDone = true;
+  const f = lib.stone_fire_pit.clone(); f.scale.setScalar(1.1); f.position.set(3.5, 0, 14.4);
+  f.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; propMats.add(o.material); } });
+  B.top.add(f); M.pitStone.visible = false;
+  // a chama desce para dentro do anel de pedras
+  for (const fl of flames) { const p = fl.getWorldPosition(new THREE.Vector3()); if (Math.hypot(p.x - 3.5, p.z - 14.4) < .6) { fl.position.y -= .2; fl.scale.set(.75, 1, .75); } }
+  applyEnv(); wake();
+}
 function makeProp(lib, p) {
   const g = new THREE.Group();
   if (p.kind === 'arm') g.add(lib.modern_arm_chair_01.clone());
   else if (p.kind === 'lounge') g.add(lib.mid_century_lounge_chair.clone());
   else if (p.kind === 'ctable') { const t = lib.coffee_table_round_01.clone(); t.scale.setScalar(.8); g.add(t); }
+  else if (p.kind === 'dchair') g.add(lib.dining_chair_02.clone());
+  else if (p.kind === 'vase') { const v = lib.ceramic_vase_03.clone(); v.scale.setScalar(1.1); g.add(v); }
   else if (p.kind === 'decor') { const prev = getParent(); setParent(g); decor(0, p.top, 0, 1, false); setParent(prev); }
   g.rotation.y = p.ry + (FRONT[p.kind] || 0);
   g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; propMats.add(o.material); } });
@@ -238,11 +261,13 @@ function makeProp(lib, p) {
 // correção de frente de cada modelo (graus em radianos) e altura do tampo das mesas trocadas
 const FRONT = { arm: 0, lounge: 0 };
 function setInterior(n) {
+  const wa = n != null && waLink(n); waBtn.hidden = !wa; if (wa) waBtn.href = wa;
   if (propsFor === n) return; propsFor = n;
   props.clear(); const SW = swapM();
   B.floors.forEach(f => f.group.children.forEach(o => { if (SW.has(o.material)) o.visible = true; }));
   if (n == null || (!PLANTS[n] && !PROPS[n])) return wake();
   return loadPlants().then(lib => {
+    setExterior(lib);
     if (!lib || propsFor !== n) return;
     const fi = floorOf(unitOf(n).piso);
     B.floors[fi].group.children.forEach(o => { if (SW.has(o.material)) o.visible = false; });
@@ -319,6 +344,7 @@ function chips(list) {
 ctx.onclick = e => {
   const k = e.target.closest('button')?.dataset.k; if (!k) return;
   const [a, b] = k.split(':');
+  if (a === 'plan') return showPlan(cur.unit);
   if (a === 'place') goPlace(b); else if (a === 'unit') openCard(+b); else if (a === 'room') goUnit(cur.unit, b);
   else if (a === 'back') cur.unit ? goFloor(floorOf(unitOf(cur.unit).piso)) : goBuilding();
   else if (a === 'building') goBuilding();
@@ -345,13 +371,14 @@ function openCard(n, ghostPos) {
     <p class="k">${u.tipo.toUpperCase()} · ${PAVIMENTOS[floorOf(u.piso)].nome}</p>
     <h2>Apto ${u.n}</h2>
     <dl><div><dt>Suítes</dt><dd>${u.suites}</dd></div><div><dt>Área privativa</dt><dd>${fmtA(u.area)}</dd></div></dl>
-    <span class="tag">Área e tipologia: página oficial</span><span class="tag">Interior conceitual</span>
+    ${stOf(u.n) ? `<span class="tag st ${stOf(u.n)[1]}">${stOf(u.n)[0]}</span>` : ''}<span class="tag">Área e tipologia: página oficial</span><span class="tag">Interior conceitual</span>
     <p class="note">O 3D interno foi desenhado a partir da planta humanizada pública; medidas e decoração são ilustrativas.</p>
-    <div class="row"><button class="pri" id="cIn">Entrar no apartamento</button><button id="cX" aria-label="Fechar">${ico('i-x')}</button></div>`
+    <div class="row"><button class="pri" id="cIn">Entrar</button><button id="cPl">Planta</button><button id="cX" aria-label="Fechar">${ico('i-x')}</button></div>
+    ${waLink(u.n) ? `<a class="wa" id="cWa" href="${waLink(u.n)}" target="_blank" rel="noopener">${ico('i-wa')}Falar com corretor</a>` : ''}`
     : `<p class="k">COBERTURA · POSIÇÃO ${ghostPos}</p><h2>Não divulgado</h2><p class="note">A página pública só apresenta a Cobertura 501 neste nível. Esta posição aparece como volume neutro.</p><div class="row"><button id="cX">Fechar</button></div>`;
   card.classList.add('on');
   $('#cX').onclick = () => card.classList.remove('on');
-  if (u) $('#cIn').onclick = () => goUnit(u.n, 'sala');
+  if (u) { $('#cIn').onclick = () => goUnit(u.n, 'sala'); $('#cPl').onclick = () => showPlan(u.n); const w = $('#cWa'); if (w) w.onclick = () => track('WhatsApp', { apto: u.n }); }
   if (cur.mode === 'floor') ctx.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === 'unit:' + n));
 }
 function placeCard(k) {
@@ -360,7 +387,53 @@ function placeCard(k) {
   card.classList.add('on'); $('#cX').onclick = () => card.classList.remove('on');
 }
 
-function setHash(h) { try { history.replaceState(null, '', '#' + h); } catch (e) { } }
+function setHash(h) { if (STAND) return; try { history.replaceState(null, '', '#' + h); } catch (e) { } }
+
+// ---------- planta vista de cima (gerada na hora a partir do próprio 3D) ----------
+const waBtn = $('#wa'); waBtn.onclick = () => track('WhatsApp', { apto: cur.unit });
+function showPlan(n) {
+  const u = unitOf(n), fi = floorOf(u.piso), pv = PAVIMENTOS[fi], kind = u.n === 501 ? 'cobertura' : u.v.terrace === 'garden' ? 'padrao' : 'tipo';
+  // esconde o que fica acima da unidade
+  const saved = [];
+  const hide = o => { if (o) { saved.push([o, o.visible]); o.visible = false; } };
+  B.floors.forEach((f, j) => { if (j > fi) { hide(f.group); hide(f.ceil); } }); hide(B.floors[fi].ceil); hide(B.roof); hide(B.top); hide(frame); hide(hallMark);
+  // câmera ortográfica de cima, com a fachada embaixo da imagem
+  // enquadra só a unidade: de x -0,3 a 11,3 e de z -0,2 a 11,0 (inclui a varanda)
+  const c0 = W(u.pos, pv.y, [5.5, 0, 5.4]), back = W(u.pos, pv.y, [5.5, 0, 0]).sub(W(u.pos, pv.y, [5.5, 0, 1])).normalize();
+  const hx = 5.8, hz = 5.6, S = 1400, SH = Math.round(S * hz / hx), cam = new THREE.OrthographicCamera(-hx, hx, hz, -hz, 1, 80);
+  cam.up.copy(back); cam.position.copy(c0).add(new THREE.Vector3(0, 40, 0)); cam.lookAt(c0); cam.updateMatrixWorld();
+  const pr = renderer.getPixelRatio(), sz = renderer.getSize(new THREE.Vector2());
+  renderer.setPixelRatio(1); renderer.setSize(S, SH, false);
+  renderer.render(scene, cam);
+  const shot = renderer.domElement.toDataURL('image/jpeg', .92);
+  renderer.setPixelRatio(pr); renderer.setSize(sz.x, sz.y, false); saved.forEach(([o, v]) => o.visible = v); wake();
+  const img = new Image(); img.onload = () => {
+    const cv = document.createElement('canvas'); cv.width = S; cv.height = SH; const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+    g.font = '500 26px Outfit, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const [t, p] of ROTULOS[kind]) {
+      const v = W(u.pos, pv.y, p).project(cam), x = (v.x + 1) / 2 * S, y = (1 - v.y) / 2 * SH, w = g.measureText(t).width + 30;
+      if (x < 20 || x > S - 20 || y < 20 || y > SH - 20) continue;
+      g.fillStyle = 'rgba(22,32,26,.82)'; g.beginPath(); g.roundRect(x - w / 2, y - 21, w, 42, 21); g.fill(); g.fillStyle = '#efe7d8'; g.fillText(t, x, y + 1);
+    }
+    planImg.src = cv.toDataURL('image/jpeg', .9);
+    $('#planH').textContent = `Apto ${u.n} · ${u.tipo}`;
+    $('#planS').textContent = `${u.suites} suítes · ${fmtA(u.area)} de área privativa (página oficial)`;
+    $('#planDl').href = planImg.src; $('#planDl').download = `Casa-Cipo-Apto-${u.n}-planta.jpg`;
+    planEl.classList.add('on'); track('Planta', { apto: n });
+  };
+  img.src = shot;
+}
+const planEl = $('#plan'), planImg = $('#planImg');
+$('#planX').onclick = () => planEl.classList.remove('on');
+planEl.onclick = e => { if (e.target === planEl) planEl.classList.remove('on'); };
+
+// ---------- modo stand: após 45 s sem toque, volta ao prédio girando ----------
+let idleT;
+function standIdle() {
+  if (!STAND) return; clearTimeout(idleT);
+  idleT = setTimeout(() => { card.classList.remove('on'); planEl.classList.remove('on'); goBuilding(); setTimeout(() => { hint.style.opacity = 0; controls.autoRotate = true; controls.autoRotateSpeed = .5; }, 2800); }, 45000);
+}
+if (STAND) { document.body.classList.add('stand'); for (const ev of ['pointerdown', 'wheel', 'keydown']) addEventListener(ev, () => { if (cur.mode === 'building') controls.autoRotate = false; standIdle(); }, { passive: true }); }
 
 // ---------- modos ----------
 function goBuilding() {
@@ -386,7 +459,7 @@ function goFloor(fi) {
     setLabels([['Elevador', new THREE.Vector3(12.4, -1.4, -2), () => goPlace('garagem')]]);
   } else {
     chips([['building', 'Edifício'], ...units.map(u => ['unit:' + u.n, 'Apto ' + u.n]), ['place:hall', 'Hall']]);
-    const L = units.map(u => ['' + u.n, W(u.pos, pv.y, [5.6, 1.5, 4.8]), () => openCard(u.n), 'unit']);
+    const L = units.map(u => ['' + u.n, W(u.pos, pv.y, [5.6, 1.5, 4.8]), () => openCard(u.n), 'unit' + (stOf(u.n) ? ' st-' + stOf(u.n)[1] : '')]);
     if (pv.id === 'cob') for (const pos of [2, 3, 4]) L.push(['Não divulgado', W(pos, pv.y, [5.6, 1.5, 4.8]), () => openCard(null, pos), 'ghost']);
     L.push(['Hall', new THREE.Vector3(12.6, pv.y + 1.2, 1), () => goPlace('hall')]);
     setLabels(L);
@@ -402,7 +475,8 @@ function goUnit(n, room) {
   const r = set[room] ? room : 'sala', v = set[r], first = cur.unit !== n;
   cur = { mode: 'unit', unit: n, fi, room: r }; setInterior(n); card.classList.remove('on'); layout('inside'); placeRig(u); markElev(fi); applyGlow();
   crumbs([['Edifício', goBuilding], [pv.nome, () => goFloor(fi)], ['Apto ' + n, () => goUnit(n, 'sala')], [v[0]]]);
-  chips([['back', 'Sair do apartamento'], ...Object.entries(set).filter(([k]) => k !== 'lateral' || (u.v.side > 3)).map(([k, x]) => ['room:' + k, x[0], k === r])]);
+  chips([['back', 'Sair do apartamento'], ...Object.entries(set).filter(([k]) => k !== 'lateral' || (u.v.side > 3)).map(([k, x]) => ['room:' + k, x[0], k === r]), ['plan', 'Planta']]);
+  if (first) track('Unidade', { apto: n });
   setLabels(ROTULOS[kind].filter(([, , k]) => k !== r).map(([t, p, k]) => [t, W(u.pos, pv.y, p), k ? () => goUnit(n, k) : null, 'room']));
   fly(W(u.pos, pv.y, v[1]), W(u.pos, pv.y, v[2]), false, first ? { d: 2300 } : {});
   say('Arraste para olhar em volta · toque no chão ou num nome para andar'); setHash('apto-' + n);
@@ -417,7 +491,7 @@ const hallMark = (() => {
 })();
 function goPlace(k) {
   document.body.classList.remove('intro');
-  const v = LUGARES[k]; cur = { mode: 'place', place: k }; setInterior(null); layout('inside'); placeRig(null); markElev(k === 'garagem' ? 0 : 'building'); applyGlow();
+  const v = LUGARES[k]; cur = { mode: 'place', place: k }; setInterior(null); loadPlants().then(setExterior); layout('inside'); placeRig(null); markElev(k === 'garagem' ? 0 : 'building'); applyGlow();
   crumbs([['Edifício', goBuilding], [v.n]]);
   chips([['building', 'Edifício'], ...placeChips(k)]);
   hallMark.visible = k === 'hall';
@@ -496,7 +570,9 @@ $('#aboutBody').innerHTML = `
   <h3>Estimado nesta demonstração</h3><ul>${li(TRANSPARENCIA.estimado)}</ul>
   <h3>Não divulgado</h3><ul>${li(TRANSPARENCIA.desconhecido)}</ul>
   <p class="src">Fonte: <a href="${FONTE_URL}" target="_blank" rel="noopener">página oficial da Casa Cipó</a></p>
-  <p class="src">Plantas, poltronas, mesa de centro, pisos, lâminas de madeira e céus em HDRI: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p>`;
+  <p class="src">Plantas, poltronas, mesa de centro, cadeiras, vasos, fogo de chão, pisos, lâminas de madeira e céus em HDRI: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p>
+  <h3>Feito por</h3><p>${STUDIO.contato ? `<a href="${STUDIO.contato}" target="_blank" rel="noopener">${STUDIO.nome}</a>` : STUDIO.nome}: tours 3D interativos para construtoras, incorporadoras e arquitetos.</p>
+  <h3>Usar no estande</h3><p>Abra o link com <b>#stand</b> no final para deixar o prédio girando sozinho numa TV ou tablet; depois de 45 segundos sem toque, ele volta para a vista do edifício.</p>`;
 $('#aboutBtn').onclick = () => $('#about').classList.add('on');
 $('#aboutX').onclick = () => $('#about').classList.remove('on');
 $('#about').onclick = e => { if (e.target.id === 'about') $('#about').classList.remove('on'); };
@@ -574,10 +650,12 @@ function loop(now) {
 
 // ---------- início ----------
 (async () => {
-  let step = 0; const prog = t => { loadT.textContent = t; $('#lp').style.width = Math.min(100, ++step / 8 * 100) + '%'; };
-  prog('Preparando materiais…'); await new Promise(r => setTimeout(r, 30));
-  await buildMaterials();
-  B = await buildBuilding(scene, prog);
+  // progresso real: texturas até 60 %, montagem dos pavimentos até 100 %
+  let nt = 0, step = 0; const NT = 46, pct = $('#lpct');
+  const show = (p, t) => { p = Math.min(100, Math.round(p)); $('#lp').style.width = p + '%'; pct.textContent = p + '%'; if (t) loadT.textContent = t; };
+  show(2, 'Carregando materiais…');
+  await buildMaterials(() => show(++nt / NT * 60));
+  B = await buildBuilding(scene, t => show(60 + ++step / 7 * 40, t));
   frame = makeFrame();
   scene.traverse(o => { if (o.userData.flame) flames.push(o); });
   collectWalk(); setTOD('tarde');
@@ -585,7 +663,7 @@ function loop(now) {
   if (h.startsWith('apto-') && unitOf(+h.slice(5))) goUnit(+h.slice(5), 'sala');
   else if (h.startsWith('pavimento-') && floorOf(h.slice(10)) >= 0) goFloor(floorOf(h.slice(10)));
   else if (h.startsWith('lugar-') && LUGARES[h.slice(6)]) goPlace(h.slice(6));
-  else if (h === 'edificio') goBuilding();
+  else if (h === 'edificio' || STAND) { goBuilding(); if (STAND) { hint.style.opacity = 0; controls.autoRotate = true; controls.autoRotateSpeed = .5; standIdle(); } }
   else { // abertura: o prédio gira devagar ao entardecer
     cur = { mode: 'intro' }; layout('building'); placeRig(null); applyGlow();
     const k = innerWidth < innerHeight ? 1.7 : 1;
@@ -600,10 +678,11 @@ function loop(now) {
   const settle = async () => {
     const rt = await loadHDR(tod); if (rt) { scene.environment = rt.texture; applyEnv(); }
     if (cur.mode === 'unit') { propsFor = null; await setInterior(cur.unit); }
+    setExterior(await loadPlants());
     if (anim) { camera.position.copy(anim.p1); controls.target.copy(anim.t1); const d = anim.done; anim = null; d && d(); }
     for (const l of lifts) { l.obj.position.y = l.to; if (l.hideAtEnd) l.obj.visible = false; } lifts.length = 0;
     syncCeils(); controls.update(); placeRig(cur.unit ? unitOf(cur.unit) : null);
     if (hiQ) getComposer().render(); else renderer.render(scene, camera);
   };
-  window.__app = { renderer, scene, camera, controls, B, goFloor, goUnit, goPlace, goBuilding, setTOD, settle, state: () => cur };
+  window.__app = { renderer, scene, camera, controls, B, goFloor, goUnit, goPlace, goBuilding, setTOD, settle, showPlan, openCard, state: () => cur };
 })().catch(err => { loadT.textContent = 'Não foi possível montar a cena neste aparelho.'; console.error(err); });
