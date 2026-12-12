@@ -261,6 +261,7 @@ function makeProp(lib, p) {
 // correção de frente de cada modelo (graus em radianos) e altura do tampo das mesas trocadas
 const FRONT = { arm: 0, lounge: 0 };
 function setInterior(n) {
+  highlight(null); if (n == null) showMini(null);
   const wa = n != null && waLink(n); waBtn.hidden = !wa; if (wa) waBtn.href = wa;
   if (propsFor === n) return; propsFor = n;
   props.clear(); const SW = swapM();
@@ -295,22 +296,31 @@ function tweenY(obj, to, hideAtEnd) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { obj.position.y = to; obj.visible = !hideAtEnd; return; }
   obj.visible = true; lifts.push({ obj, from: obj.position.y, to, s: performance.now(), d: 1150, hideAtEnd });
 }
+// estado das vistas do edifício: pavimentos explodidos e fachada isolada (só o prédio)
+const VIEW = { explode: false, iso: false }, EXG = 4.2;
 function layout(mode, fi) {
   const lifted = j => mode === 'floor' && (fi === 0 ? j >= 1 : j > fi);
-  // compara com o destino da animação em curso (não com a posição atual), para trocas rápidas não deixarem andares no lugar errado
-  const goingUp = o => { const l = lifts.find(l => l.obj === o); return l ? l.to > .01 : (!o.visible || o.position.y > .01); };
+  const ex = mode === 'building' && VIEW.explode;
+  // cada grupo vai para um destino: subir e sumir (corte do pavimento), afastar (explodido) ou o lugar original
+  const go = (o, to, hide) => {
+    const l = lifts.find(l => l.obj === o), now = l ? (l.hideAtEnd ? null : l.to) : (o.visible ? o.position.y : null);
+    if (hide) { if (now !== null) tweenY(o, LIFT, true); return; }
+    if (now === null) { if (!o.visible) o.position.y = LIFT; tweenY(o, to, false); }
+    else if (Math.abs(now - to) > .01) tweenY(o, to, false);
+  };
   B.floors.forEach((f, j) => {
-    const up = lifted(j), isUp = goingUp(f.group);
-    if (up && !isUp) tweenY(f.group, LIFT, true);
-    else if (!up && isUp) { if (!f.group.visible) f.group.position.y = LIFT; tweenY(f.group, 0, false); }
-    f.ceil.userData.want = mode !== 'floor' || j < fi;
+    go(f.group, ex ? j * EXG : 0, lifted(j));
+    f.ceil.userData.want = !ex && (mode !== 'floor' || j < fi);
   });
-  const roofUp = mode === 'floor', rIsUp = goingUp(B.roof);
-  if (roofUp && !rIsUp) tweenY(B.roof, LIFT, true); else if (!roofUp && rIsUp) { if (!B.roof.visible) B.roof.position.y = LIFT; tweenY(B.roof, 0, false); }
-  B.top.visible = !(mode === 'floor' && fi === 0);
+  go(B.roof, ex ? B.floors.length * EXG : 0, mode === 'floor');
+  B.top.visible = !(mode === 'floor' && fi === 0) && !VIEW.iso;
+  B.base.visible = !VIEW.iso; isoGround.visible = VIEW.iso;
   frame.visible = mode === 'floor' && fi > 0; if (frame.visible) frame.position.y = PAVIMENTOS[fi].y + .06;
   wake();
 }
+// chão neutro para a fachada isolada
+const isoGround = new THREE.Mesh(new THREE.CircleGeometry(48, 64), new THREE.MeshStandardMaterial({ color: '#d9d3c7', roughness: .95 }));
+isoGround.rotation.x = -Math.PI / 2; isoGround.position.set(12.6, -.02, 0); isoGround.receiveShadow = true; isoGround.visible = false; scene.add(isoGround);
 function syncCeils() { B.floors.forEach(f => { f.ceil.position.y = f.group.position.y; f.ceil.visible = f.group.visible && f.ceil.userData.want !== false; }); }
 
 // ---------- câmera ----------
@@ -334,8 +344,41 @@ const elev = $('#elev'), ctx = $('#ctx'), card = $('#card'), crumbEl = $('#crumb
 let hintT; function say(t) { hint.textContent = t; hint.style.opacity = 1; clearTimeout(hintT); hintT = setTimeout(() => hint.style.opacity = 0, 4500); }
 const fmtA = a => a.toFixed(2).replace('.', ',') + ' m²';
 const ico = id => `<svg class="i"><use href="#${id}"/></svg>`;
-elev.innerHTML = '<div class="t">PAVIMENTOS</div>' + [['building', 'Edifício'], ['hr'], ...PAVIMENTOS.map((p, i) => [i, p.curto]).reverse()].map(([k, n]) => k === 'hr' ? '<hr>' : `<button data-f="${k}"><i></i>${n}</button>`).join('');
-elev.onclick = e => { const b = e.target.closest('button'); if (!b) return; b.dataset.f === 'building' ? goBuilding() : goFloor(+b.dataset.f); };
+elev.innerHTML = '<div class="t">PAVIMENTOS</div>' + [['building', 'Edifício'], ['hr'], ...PAVIMENTOS.map((p, i) => [i, p.curto]).reverse()].map(([k, n]) => k === 'hr' ? '<hr>' : `<button data-f="${k}"><i></i>${n}</button>`).join('')
+  + '<hr><div class="t">VISTA</div><button class="tg" data-v="explode" aria-pressed="false"><i></i>Explodir</button><button class="tg" data-v="iso" aria-pressed="false"><i></i>Só o prédio</button>';
+elev.onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.v) { VIEW[b.dataset.v] = !VIEW[b.dataset.v]; syncViewBtns(); return goBuilding(); }
+  b.dataset.f === 'building' ? goBuilding() : goFloor(+b.dataset.f);
+};
+function syncViewBtns() { elev.querySelectorAll('[data-v]').forEach(b => { const on = VIEW[b.dataset.v]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+
+// ---------- destaque da unidade escolhida: contorno do volume e piso iluminado ----------
+const hl = new THREE.Group(); hl.visible = false; scene.add(hl);
+const hlFill = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#e0a868', transparent: true, opacity: .46, depthWrite: false, depthTest: false }));
+hlFill.rotation.x = -Math.PI / 2; hlFill.renderOrder = 8; hl.add(hlFill);
+// contorno desenhado por cima de tudo, para a unidade aparecer mesmo atrás das paredes
+const hlEdge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: '#f0c493', transparent: true, opacity: .95, depthTest: false }));
+hlEdge.renderOrder = 10; hl.add(hlEdge);
+const hlBox = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#c19366', transparent: true, opacity: .07, depthTest: false, depthWrite: false }));
+hlBox.renderOrder = 9; hl.add(hlBox);
+function highlight(n) {
+  if (!n) { hl.visible = false; return wake(); }
+  const u = unitOf(n), pv = PAVIMENTOS[floorOf(u.piso)], deep = u.n === 501 ? 7.6 : u.v.terrace === 'garden' ? 9.4 + u.v.side : 10.9;
+  const a = W(u.pos, pv.y, [0, 0, 0]), b = W(u.pos, pv.y, [11, 0, deep]);
+  const cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2, sx = Math.abs(b.x - a.x), sz = Math.abs(b.z - a.z), h = u.n === 501 ? 5.9 : 2.8;
+  hlFill.position.set(cx, pv.y + .04, cz); hlFill.scale.set(sx, sz, 1);
+  hlEdge.position.set(cx, pv.y + h / 2, cz); hlEdge.scale.set(sx, h, sz); hlBox.position.copy(hlEdge.position); hlBox.scale.copy(hlEdge.scale);
+  hl.visible = true; wake();
+}
+
+// ---------- link da unidade: compartilhar no celular, copiar no computador ----------
+async function shareUnit(n) {
+  const url = location.href.split('#')[0] + '#apto-' + n, title = `Casa Cipó · Apto ${n}`;
+  track('Compartilhar', { apto: n });
+  try { if (isMobile && navigator.share) { await navigator.share({ title, url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); say('Link copiado: ' + url); } catch (e) { say('Copie o link: ' + url); }
+}
 function markElev(k) { elev.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === String(k))); }
 function chips(list) {
   ctx.innerHTML = list.map(([k, n, on]) => `<button data-k="${k}" class="${on ? 'on' : ''}${k.startsWith('back') || k === 'building' ? ' back' : ''}">${k.startsWith('back') || k === 'building' ? ico('i-back') : ''}${n}</button>`).join('');
@@ -374,11 +417,13 @@ function openCard(n, ghostPos) {
     ${stOf(u.n) ? `<span class="tag st ${stOf(u.n)[1]}">${stOf(u.n)[0]}</span>` : ''}<span class="tag">Área e tipologia: página oficial</span><span class="tag">Interior conceitual</span>
     <p class="note">O 3D interno foi desenhado a partir da planta humanizada pública; medidas e decoração são ilustrativas.</p>
     <div class="row"><button class="pri" id="cIn">Entrar</button><button id="cPl">Planta</button><button id="cX" aria-label="Fechar">${ico('i-x')}</button></div>
+    <div class="row sec"><button id="cSh">${ico('i-link')}${isMobile ? 'Compartilhar' : 'Copiar link'}</button><button id="cCmp">${ico('i-cmp')}Comparar</button></div>
     ${waLink(u.n) ? `<a class="wa" id="cWa" href="${waLink(u.n)}" target="_blank" rel="noopener">${ico('i-wa')}Falar com corretor</a>` : ''}`
     : `<p class="k">COBERTURA · POSIÇÃO ${ghostPos}</p><h2>Não divulgado</h2><p class="note">A página pública só apresenta a Cobertura 501 neste nível. Esta posição aparece como volume neutro.</p><div class="row"><button id="cX">Fechar</button></div>`;
   card.classList.add('on');
-  $('#cX').onclick = () => card.classList.remove('on');
-  if (u) { $('#cIn').onclick = () => goUnit(u.n, 'sala'); $('#cPl').onclick = () => showPlan(u.n); const w = $('#cWa'); if (w) w.onclick = () => track('WhatsApp', { apto: u.n }); }
+  $('#cX').onclick = () => { card.classList.remove('on'); highlight(null); };
+  highlight(u ? u.n : null);
+  if (u) { $('#cIn').onclick = () => goUnit(u.n, 'sala'); $('#cPl').onclick = () => showPlan(u.n); $('#cSh').onclick = () => shareUnit(u.n); $('#cCmp').onclick = () => openCompare(u.n); const w = $('#cWa'); if (w) w.onclick = () => track('WhatsApp', { apto: u.n }); }
   if (cur.mode === 'floor') ctx.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === 'unit:' + n));
 }
 function placeCard(k) {
@@ -391,40 +436,99 @@ function setHash(h) { if (STAND) return; try { history.replaceState(null, '', '#
 
 // ---------- planta vista de cima (gerada na hora a partir do próprio 3D) ----------
 const waBtn = $('#wa'); waBtn.onclick = () => track('WhatsApp', { apto: cur.unit });
-function showPlan(n) {
+// planta vista de cima, gerada do próprio 3D; devolve a imagem, os cômodos (em fração da imagem) e um projetor
+const planCache = new Map();
+function renderPlan(n, S = 1400) {
+  const key = n + ':' + S; if (planCache.has(key)) return planCache.get(key);
   const u = unitOf(n), fi = floorOf(u.piso), pv = PAVIMENTOS[fi], kind = u.n === 501 ? 'cobertura' : u.v.terrace === 'garden' ? 'padrao' : 'tipo';
-  // esconde o que fica acima da unidade
-  const saved = [];
-  const hide = o => { if (o) { saved.push([o, o.visible]); o.visible = false; } };
-  B.floors.forEach((f, j) => { if (j > fi) { hide(f.group); hide(f.ceil); } }); hide(B.floors[fi].ceil); hide(B.roof); hide(B.top); hide(frame); hide(hallMark);
-  // câmera ortográfica de cima, com a fachada embaixo da imagem
-  // enquadra só a unidade: de x -0,3 a 11,3 e de z -0,2 a 11,0 (inclui a varanda)
+  const saved = [], hide = o => { if (o) { saved.push([o, o.visible]); o.visible = false; } };
+  const ys = B.floors.map(f => f.group.position.y);
+  B.floors.forEach((f, j) => { f.group.position.y = 0; if (j > fi) { hide(f.group); hide(f.ceil); } }); hide(B.floors[fi].ceil); hide(B.roof); hide(B.top); hide(frame); hide(hallMark); hide(hl);
+  // enquadra só a unidade: de x -0,3 a 11,3 e de z -0,2 a 11,0 (inclui a varanda), com a fachada embaixo
   const c0 = W(u.pos, pv.y, [5.5, 0, 5.4]), back = W(u.pos, pv.y, [5.5, 0, 0]).sub(W(u.pos, pv.y, [5.5, 0, 1])).normalize();
-  const hx = 5.8, hz = 5.6, S = 1400, SH = Math.round(S * hz / hx), cam = new THREE.OrthographicCamera(-hx, hx, hz, -hz, 1, 80);
+  const hx = 5.8, hz = 5.6, SH = Math.round(S * hz / hx), cam = new THREE.OrthographicCamera(-hx, hx, hz, -hz, 1, 80);
   cam.up.copy(back); cam.position.copy(c0).add(new THREE.Vector3(0, 40, 0)); cam.lookAt(c0); cam.updateMatrixWorld();
   const pr = renderer.getPixelRatio(), sz = renderer.getSize(new THREE.Vector2());
-  renderer.setPixelRatio(1); renderer.setSize(S, SH, false);
-  renderer.render(scene, cam);
-  const shot = renderer.domElement.toDataURL('image/jpeg', .92);
-  renderer.setPixelRatio(pr); renderer.setSize(sz.x, sz.y, false); saved.forEach(([o, v]) => o.visible = v); wake();
-  const img = new Image(); img.onload = () => {
-    const cv = document.createElement('canvas'); cv.width = S; cv.height = SH; const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
-    g.font = '500 26px Outfit, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const [t, p] of ROTULOS[kind]) {
-      const v = W(u.pos, pv.y, p).project(cam), x = (v.x + 1) / 2 * S, y = (1 - v.y) / 2 * SH, w = g.measureText(t).width + 30;
-      if (x < 20 || x > S - 20 || y < 20 || y > SH - 20) continue;
-      g.fillStyle = 'rgba(22,32,26,.82)'; g.beginPath(); g.roundRect(x - w / 2, y - 21, w, 42, 21); g.fill(); g.fillStyle = '#efe7d8'; g.fillText(t, x, y + 1);
-    }
-    planImg.src = cv.toDataURL('image/jpeg', .9);
-    $('#planH').textContent = `Apto ${u.n} · ${u.tipo}`;
-    $('#planS').textContent = `${u.suites} suítes · ${fmtA(u.area)} de área privativa (página oficial)`;
-    $('#planDl').href = planImg.src; $('#planDl').download = `Casa-Cipo-Apto-${u.n}-planta.jpg`;
-    planEl.classList.add('on'); track('Planta', { apto: n });
-  };
-  img.src = shot;
+  renderer.setPixelRatio(1); renderer.setSize(S, SH, false); renderer.render(scene, cam);
+  const src = renderer.domElement.toDataURL('image/jpeg', .9);
+  renderer.setPixelRatio(pr); renderer.setSize(sz.x, sz.y, false); saved.forEach(([o, v]) => o.visible = v); B.floors.forEach((f, j) => f.group.position.y = ys[j]); syncCeils(); wake();
+  const proj = v => { const q = v.clone().project(cam); return [(q.x + 1) / 2, (1 - q.y) / 2]; };
+  const spots = ROTULOS[kind].map(([t, p, k]) => { const [x, y] = proj(W(u.pos, pv.y, p)); return { t, k, x, y }; }).filter(o => o.x > .02 && o.x < .98 && o.y > .02 && o.y < .98);
+  const r = { src, S, SH, spots, proj, kind }; planCache.set(key, r); return r;
 }
+function showPlan(n) {
+  const u = unitOf(n), r = renderPlan(n);
+  planImg.src = r.src;
+  $('#planSpots').innerHTML = r.spots.map(o => `<button data-k="${o.k}" style="left:${(o.x * 100).toFixed(2)}%;top:${(o.y * 100).toFixed(2)}%">${o.t}</button>`).join('');
+  $('#planSpots').onclick = e => { const b = e.target.closest('button'); if (!b) return; planEl.classList.remove('on'); goUnit(n, b.dataset.k); };
+  $('#planH').textContent = `Apto ${u.n} · ${u.tipo}`;
+  $('#planS').textContent = `${u.suites} suítes · ${fmtA(u.area)} de área privativa (página oficial) · toque num cômodo para ir até ele`;
+  $('#planDl').onclick = () => downloadPlan(n);
+  planEl.classList.add('on'); track('Planta', { apto: n });
+}
+// imagem para baixar: a planta com os nomes dos cômodos gravados
+function downloadPlan(n) {
+  const r = renderPlan(n), img = new Image();
+  img.onload = () => {
+    const cv = document.createElement('canvas'); cv.width = r.S; cv.height = r.SH; const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+    g.font = '500 26px Outfit, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const o of r.spots) { const x = o.x * r.S, y = o.y * r.SH, w = g.measureText(o.t).width + 30; g.fillStyle = 'rgba(22,32,26,.82)'; g.beginPath(); g.roundRect(x - w / 2, y - 21, w, 42, 21); g.fill(); g.fillStyle = '#efe7d8'; g.fillText(o.t, x, y + 1); }
+    const a = document.createElement('a'); a.href = cv.toDataURL('image/jpeg', .9); a.download = `Casa-Cipo-Apto-${n}-planta.jpg`; a.click();
+  };
+  img.src = r.src;
+}
+
+// ---------- mini mapa do tour: posição, cômodo atual, anterior e próximo ----------
+const mini = $('#mini');
+function roomsOf(n) { const u = unitOf(n), kind = u.n === 501 ? 'cobertura' : u.v.terrace === 'garden' ? 'padrao' : 'tipo'; return Object.keys(AMBIENTES[kind]).filter(k => k !== 'lateral' || u.v.side > 3); }
+function showMini(n, room) {
+  if (n == null) { mini.hidden = true; return; }
+  const u = unitOf(n), kind = u.n === 501 ? 'cobertura' : u.v.terrace === 'garden' ? 'padrao' : 'tipo', r = renderPlan(n, 560), list = roomsOf(n), i = list.indexOf(room);
+  mini.hidden = false; $('#miniImg').src = r.src;
+  $('#miniName').textContent = AMBIENTES[kind][room] ? AMBIENTES[kind][room][0] : '';
+  $('#miniCount').textContent = `${i + 1} de ${list.length}`;
+  $('#miniSpots').innerHTML = r.spots.map(o => `<button class="${o.k === room ? 'on' : ''}" data-k="${o.k}" style="left:${(o.x * 100).toFixed(1)}%;top:${(o.y * 100).toFixed(1)}%" aria-label="${o.t}"></button>`).join('');
+  $('#miniPrev').onclick = () => goUnit(n, list[(i - 1 + list.length) % list.length]);
+  $('#miniNext').onclick = () => goUnit(n, list[(i + 1) % list.length]);
+  $('#miniSpots').onclick = e => { const b = e.target.closest('button'); if (b) goUnit(n, b.dataset.k); };
+  $('#miniMap').onclick = e => { if (!e.target.closest('button')) showPlan(n); };
+  miniProj = r.proj;
+}
+let miniProj = null;
+// ponto da câmera no mini mapa (atualizado no laço de desenho)
+function miniDot() { if (mini.hidden || !miniProj) return; const [x, y] = miniProj(camera.position); const d = $('#miniDot'); d.style.left = (x * 100) + '%'; d.style.top = (y * 100) + '%'; }
+
+// ---------- comparar duas unidades ----------
+const cmpEl = $('#cmp');
+function openCompare(a, b) {
+  const opts = UNIDADES.map(u => `<option value="${u.n}">Apto ${u.n} · ${u.tipo} · ${fmtA(u.area)}</option>`).join('');
+  $('#cmpA').innerHTML = opts; $('#cmpB').innerHTML = opts;
+  $('#cmpA').value = a; $('#cmpB').value = b || (UNIDADES.find(u => u.n !== a && u.tipo !== unitOf(a).tipo) || UNIDADES[0]).n;
+  fillCompare(); cmpEl.classList.add('on'); track('Comparar', { apto: a });
+}
+function fillCompare() {
+  const [a, b] = ['#cmpA', '#cmpB'].map(id => unitOf(+$(id).value));
+  const ext = u => u.n === 501 ? 'Terraço da cobertura' : u.v.terrace === 'garden' ? 'Garden (área externa térrea)' : 'Varanda';
+  const pos = u => ({ 1: 'Frente · esquerda', 2: 'Fundos · esquerda', 3: 'Fundos · direita', 4: 'Frente · direita' })[u.pos];
+  const rows = [
+    ['Tipologia', u => u.tipo, 'oficial'], ['Pavimento', u => PAVIMENTOS[floorOf(u.piso)].nome, 'oficial'],
+    ['Área privativa', u => fmtA(u.area), 'oficial'], ['Suítes', u => u.suites, 'oficial'],
+    ['Área externa', ext, 'planta'], ['Posição no pavimento', pos, 'planta'], ['Situação', u => stOf(u.n) ? stOf(u.n)[0] : 'Consulte', 'config'],
+  ];
+  const d = b.area - a.area;
+  $('#cmpT').innerHTML = `<thead><tr><th></th><th>Apto ${a.n}</th><th>Apto ${b.n}</th></tr></thead><tbody>` + rows.map(([t, f, o]) => `<tr><th>${t}<small>${o === 'oficial' ? 'página oficial' : o === 'planta' ? 'lido da planta' : 'incorporadora'}</small></th><td>${f(a)}</td><td>${f(b)}</td></tr>`).join('')
+    + `<tr><th>Diferença de área</th><td colspan="2">${d === 0 ? 'Mesma área privativa' : `Apto ${d > 0 ? b.n : a.n} tem ${fmtA(Math.abs(d))} a mais`}</td></tr></tbody>`;
+  $('#cmpPa').src = renderPlan(a.n, 700).src; $('#cmpPb').src = renderPlan(b.n, 700).src;
+  $('#cmpGa').onclick = () => { cmpEl.classList.remove('on'); goUnit(a.n, 'sala'); };
+  $('#cmpGb').onclick = () => { cmpEl.classList.remove('on'); goUnit(b.n, 'sala'); };
+  $('#cmpGa').textContent = `Entrar no ${a.n}`; $('#cmpGb').textContent = `Entrar no ${b.n}`;
+}
+$('#cmpA').onchange = fillCompare; $('#cmpB').onchange = fillCompare;
+$('#cmpX').onclick = () => cmpEl.classList.remove('on');
+cmpEl.onclick = e => { if (e.target === cmpEl) cmpEl.classList.remove('on'); };
 const planEl = $('#plan'), planImg = $('#planImg');
 $('#planX').onclick = () => planEl.classList.remove('on');
+addEventListener('keydown', e => { if (e.key === 'Escape') { planEl.classList.remove('on'); cmpEl.classList.remove('on'); $('#about').classList.remove('on'); } });
 planEl.onclick = e => { if (e.target === planEl) planEl.classList.remove('on'); };
 
 // ---------- modo stand: após 45 s sem toque, volta ao prédio girando ----------
@@ -442,12 +546,13 @@ function goBuilding() {
   crumbs([['Edifício']]);
   chips(placeChips());
   setLabels([
-    ...PAVIMENTOS.map((p, i) => [p.curto, new THREE.Vector3(i === 0 ? 31.6 : 26.4, i === 0 ? -1.6 : p.y + 1.6, i === 0 ? 6 : 10.4), () => goFloor(i), 'floor']),
-    ...['hall', 'fogo'].map(k => [LUGARES[k].n, new THREE.Vector3(...LUGARES[k].tag), () => goPlace(k)]),
+    ...PAVIMENTOS.map((p, i) => [p.curto, new THREE.Vector3(i === 0 ? 31.6 : 26.4, (i === 0 ? -1.6 : p.y + 1.6) + (VIEW.explode ? i * EXG : 0), i === 0 ? 6 : 10.4), () => goFloor(i), 'floor']),
+    ...(VIEW.iso ? [] : ['hall', 'fogo'].map(k => [LUGARES[k].n, new THREE.Vector3(...LUGARES[k].tag), () => goPlace(k)])),
   ]);
   const k = innerWidth < innerHeight ? 1.6 : 1;
-  fly(new THREE.Vector3(12.6 + 35.4 * k, 7.5 + 12.5 * k, 46 * k), new THREE.Vector3(12.6, 7.5, 0), true, { min: 16, max: 140 });
-  say('Arraste para girar · role ou belisque para aproximar · toque num andar'); setHash('edificio');
+  const ey = VIEW.explode ? 12 : 0;
+  fly(new THREE.Vector3(12.6 + 35.4 * k, 7.5 + ey + 12.5 * k, (46 + ey) * k), new THREE.Vector3(12.6, 7.5 + ey, 0), true, { min: 16, max: 160 });
+  say(VIEW.explode ? 'Pavimentos afastados · toque num andar para abrir' : VIEW.iso ? 'Só o prédio, sem a vizinhança' : 'Arraste para girar · role ou belisque para aproximar · toque num andar'); setHash('edificio');
 }
 function goFloor(fi) {
   document.body.classList.remove('intro'); hallMark.visible = false;
@@ -477,6 +582,7 @@ function goUnit(n, room) {
   crumbs([['Edifício', goBuilding], [pv.nome, () => goFloor(fi)], ['Apto ' + n, () => goUnit(n, 'sala')], [v[0]]]);
   chips([['back', 'Sair do apartamento'], ...Object.entries(set).filter(([k]) => k !== 'lateral' || (u.v.side > 3)).map(([k, x]) => ['room:' + k, x[0], k === r]), ['plan', 'Planta']]);
   if (first) track('Unidade', { apto: n });
+  showMini(n, r);
   setLabels(ROTULOS[kind].filter(([, , k]) => k !== r).map(([t, p, k]) => [t, W(u.pos, pv.y, p), k ? () => goUnit(n, k) : null, 'room']));
   fly(W(u.pos, pv.y, v[1]), W(u.pos, pv.y, v[2]), false, first ? { d: 2300 } : {});
   say('Arraste para olhar em volta · toque no chão ou num nome para andar'); setHash('apto-' + n);
@@ -563,7 +669,27 @@ qEl.onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled)
 $('#finBtn').onclick = () => { const on = $('#fin').classList.toggle('on'); $('#finBtn').setAttribute('aria-expanded', on); };
 const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const li = a => a.map(x => `<li>${esc(x)}</li>`).join('');
+// ficha técnica: dados oficiais, tabela das unidades, contato e transparência
+const fichaRows = [
+  ['Empreendimento', 'Casa Cipó', 'oficial'], ['Endereço', 'Rua Nações Unidas · Bavária · Gramado/RS', 'oficial'],
+  ['Comercialização', 'Urbinc', 'oficial'], ['Hall de entrada', 'Pé-direito de 15 m', 'oficial'],
+  ['Unidades', '4 Garden (101 a 104), 12 tipo (201 a 404) e 1 cobertura (501)', 'planta'],
+  ['Áreas privativas', 'Garden de 117,80 a 134,05 m² · tipo 100,50 m² · cobertura 169,05 m²', 'oficial'],
+  ['Suítes', '2 nos Garden e no tipo · 3 na cobertura', 'oficial'],
+  ['Áreas comuns', 'Estar Fogo de Chão, Estar da Magnólia, Playground, Garagem, fachadas vivas', 'oficial'],
+];
+const tag = o => `<small class="o ${o}">${o === 'oficial' ? 'oficial' : o === 'planta' ? 'pela numeração das plantas' : 'estimado'}</small>`;
+$('#aboutH').textContent = 'Ficha técnica';
 $('#aboutBody').innerHTML = `
+  <table class="ft">${fichaRows.map(([k, v, o]) => `<tr><th>${k}</th><td>${v}${tag(o)}</td></tr>`).join('')}</table>
+  <h3>Unidades</h3>
+  <table class="ut"><thead><tr><th>Apto</th><th>Tipologia</th><th>Área privativa</th><th>Suítes</th><th>Situação</th></tr></thead><tbody>
+  ${UNIDADES.map(u => `<tr data-n="${u.n}" tabindex="0"><td><b>${u.n}</b></td><td>${u.tipo}</td><td>${fmtA(u.area)}</td><td>${u.suites}</td><td>${stOf(u.n) ? `<span class="st ${stOf(u.n)[1]}">${stOf(u.n)[0]}</span>` : 'Consulte'}</td></tr>`).join('')}
+  </tbody></table>
+  <p class="src">Toque numa unidade para entrar nela. Situação informada pela comercialização; sem informação, aparece "Consulte".</p>
+  <h3>Contato comercial</h3>
+  ${CONTATO.whatsapp ? `<a class="wa big" href="https://wa.me/${CONTATO.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent('Olá! Vi o tour 3D da Casa Cipó e quero mais informações.')}" target="_blank" rel="noopener">${ico('i-wa')}Falar com corretor</a>` : `<p>Informações e tabela de vendas com a incorporadora, na <a href="${FONTE_URL}" target="_blank" rel="noopener">página oficial da Casa Cipó</a>.</p>`}
+  <h3>Sobre esta apresentação</h3>
   <p><b>Experiência 3D conceitual desenvolvida pelo Casa 3D Studio.</b> Demonstração independente, feita a partir de material público do empreendimento, sem aprovação ou vínculo oficial com a incorporadora. Não substitui o memorial descritivo e não traz preços nem disponibilidade.</p>
   <h3>Informação oficial</h3><ul>${li(TRANSPARENCIA.oficial)}</ul>
   <h3>Interpretado das imagens públicas</h3><ul>${li(TRANSPARENCIA.interpretado)}</ul>
@@ -574,6 +700,8 @@ $('#aboutBody').innerHTML = `
   <h3>Feito por</h3><p>${STUDIO.contato ? `<a href="${STUDIO.contato}" target="_blank" rel="noopener">${STUDIO.nome}</a>` : STUDIO.nome}: tours 3D interativos para construtoras, incorporadoras e arquitetos.</p>
   <h3>Usar no estande</h3><p>Abra o link com <b>#stand</b> no final para deixar o prédio girando sozinho numa TV ou tablet; depois de 45 segundos sem toque, ele volta para a vista do edifício.</p>`;
 $('#aboutBtn').onclick = () => $('#about').classList.add('on');
+$('#aboutBody').addEventListener('click', e => { const tr = e.target.closest('tr[data-n]'); if (tr) { $('#about').classList.remove('on'); goUnit(+tr.dataset.n, 'sala'); } });
+$('#aboutBody').addEventListener('keydown', e => { const tr = e.target.closest('tr[data-n]'); if (tr && e.key === 'Enter') { $('#about').classList.remove('on'); goUnit(+tr.dataset.n, 'sala'); } });
 $('#aboutX').onclick = () => $('#about').classList.remove('on');
 $('#about').onclick = e => { if (e.target.id === 'about') $('#about').classList.remove('on'); };
 
@@ -624,6 +752,7 @@ function loop(now) {
   if (!dirty && fireOn && now - lastDraw > 83) dirty = 1;
   if (!dirty) return;
   dirty--;
+  miniDot();
   const fl = .85 + Math.sin(now * .011) * .08 + Math.sin(now * .027) * .07;
   fire.intensity = fire.intensity > 0 ? 4 * fl : 0; flames.forEach(o => o.scale.set(1, .7 * fl, 1));
   if (hiQ) { try { getComposer().render(); } catch (e) { console.warn(e); setQuality(false, false); renderer.render(scene, camera); } } else renderer.render(scene, camera); lastDraw = now;

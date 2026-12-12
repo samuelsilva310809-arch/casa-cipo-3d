@@ -51,6 +51,8 @@ svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-widt
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9M12 8v4l3 2M21 3v6h-6"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-cmp" viewBox="0 0 24 24"><path d="M4 5h6v14H4zM14 5h6v14h-6zM7 9h0M17 9h0"/></symbol>
   <symbol id="i-wa" viewBox="0 0 24 24"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19.1z"/><path d="M9 9.2c.3 2.3 2.4 4.6 5.6 5.6l1-1.3-1.8-.9-.8.8c-1-.4-2.1-1.4-2.6-2.5l.8-.8-.8-1.8z"/></symbol>
 </svg>
 <style>
@@ -166,6 +168,55 @@ body:not(.intro) #intro>div{pointer-events:none}
 #planDl{flex:none;height:40px;padding:0 14px;border-radius:10px;background:var(--wood);color:#1b241e;display:grid;place-items:center;text-decoration:none;font-weight:500;font-size:14px}
 body.stand #foot{opacity:.7}
 #lpct{font-size:12px!important;margin-top:8px!important;font-variant-numeric:tabular-nums}
+/* ficha técnica */
+#about .panel{width:min(680px,100%)}
+#about table{width:100%;border-collapse:collapse;font-size:14.5px}
+#about .ft th{width:34%;text-align:left;font-weight:400;color:var(--sand2);padding:8px 8px 8px 0;border-top:1px solid var(--line);vertical-align:top}
+#about .ft td{padding:8px 0;border-top:1px solid var(--line)}
+#about small.o{display:block;font-size:11px;color:var(--sand2);opacity:.8}
+#about .ut th{text-align:left;font-weight:500;font-size:12.5px;color:var(--wood);padding:6px}
+#about .ut td{padding:8px 6px;border-top:1px solid var(--line);white-space:nowrap}
+#about .ut td:nth-child(3),#about .ut th:nth-child(3){text-align:right}
+#about .ut tbody tr{cursor:pointer}#about .ut tbody tr:hover,#about .ut tbody tr:focus-visible{background:rgba(239,231,216,.06);outline:0}
+#about .st{padding:2px 8px;border-radius:999px;font-size:12px;color:#1b241e}#about .st.ok{background:#9fc49a}#about .st.res{background:#e2c27f}#about .st.sold{background:#c9a3a0}
+#about .wa.big{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px;border-radius:10px;background:#2f6b48;color:#efe7d8;text-decoration:none;font-weight:500}
+@media (max-width:560px){#about .ut th:nth-child(2),#about .ut td:nth-child(2){display:none}}
+/* vistas do edifício */
+#elev .tg i{border-radius:3px}
+#elev .tg.on{color:var(--wood)}#elev .tg.on i{background:var(--wood);border-color:var(--wood)}
+#card .row.sec{margin-top:6px}#card .row.sec button{flex:1;display:flex;gap:6px;align-items:center;justify-content:center;font-size:13px;height:38px}
+/* planta com cômodos clicáveis */
+.pw{position:relative}.spots{position:absolute;inset:0;pointer-events:none}
+.spots button{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer;border:0;border-radius:999px;padding:6px 12px;background:rgba(22,32,26,.85);color:#efe7d8;font:500 13px Outfit,system-ui,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.25);transition:background .2s}
+.spots button:hover,.spots button:focus-visible{background:var(--wood);color:#1b241e}
+#planDl{border:0;cursor:pointer}
+/* mini mapa do tour */
+#mini{position:fixed;left:12px;bottom:calc(86px + var(--sab));width:236px;padding:8px;z-index:2}
+#mini[hidden]{display:none}
+#mini .mh{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+#mini .mh div{flex:1;text-align:center;line-height:1.2}#mini .mh b{display:block;font-weight:500;font-size:14px}#mini .mh span{font-size:11.5px;color:var(--sand2)}
+#mini .mh button{width:36px;height:36px;border-radius:9px;border:1px solid var(--line);background:transparent;cursor:pointer;display:grid;place-items:center;flex:none}
+#mini .mh button:hover{background:rgba(239,231,216,.08)}
+#miniMap{position:relative;cursor:zoom-in;border-radius:8px;overflow:hidden}#miniImg{display:block;width:100%;height:auto}
+#miniSpots button{width:14px;height:14px;padding:0;border-radius:50%;background:rgba(239,231,216,.85);border:2px solid #16201a}
+#miniSpots button.on{background:var(--wood);width:16px;height:16px}
+#miniDot{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#7ec3ff;box-shadow:0 0 0 4px rgba(126,195,255,.3);pointer-events:none}
+/* comparar */
+#cmp{position:fixed;inset:0;background:rgba(10,14,12,.6);display:none;place-items:center;z-index:6;padding:14px}#cmp.on{display:grid}
+#cmp .panel{width:min(860px,100%);max-height:calc(100% - 20px);overflow:auto;padding:16px 18px;background:#1d2721}
+#cmp h2{margin:0;font-size:22px;font-weight:500}#cmp .ph{display:flex;justify-content:space-between;gap:12px}#cmp .ph p{margin:2px 0 12px;color:var(--sand2);font-size:14px}
+#cmpX{height:40px;width:40px;border-radius:10px;border:1px solid var(--line);background:transparent;cursor:pointer;display:grid;place-items:center;flex:none}
+#cmp .cs,#cmp .cp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#cmp label{display:grid;gap:4px;font-size:12.5px;color:var(--sand2)}
+#cmp select{height:44px;border-radius:10px;border:1px solid var(--line);background:#16201a;color:var(--sand);font:inherit;font-size:16px;padding:0 10px}
+#cmp figure{margin:12px 0 0}#cmp figure img{display:block;width:100%;height:auto;border-radius:10px}
+#cmp figure button{width:100%;height:40px;margin-top:6px;border-radius:10px;border:1px solid var(--line);background:transparent;cursor:pointer;font-size:14px}
+#cmp figure button:hover{background:var(--wood2);color:var(--wood)}
+#cmpT{width:100%;border-collapse:collapse;margin-top:14px;font-size:14.5px}
+#cmpT th,#cmpT td{padding:9px 8px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+#cmpT thead th{border-top:0;color:var(--wood);font-weight:500}#cmpT tbody th{font-weight:400;color:var(--sand2);width:34%}
+#cmpT small{display:block;font-size:11px;opacity:.7}
+body.stand #mini{display:none}
 /* carregamento */
 #load{position:fixed;inset:0;display:grid;place-items:center;background:#17201b;transition:opacity .7s;z-index:9}
 #load b{display:block;font-size:30px;font-weight:300;letter-spacing:1px;text-align:center}
@@ -218,7 +269,8 @@ body.stand #foot{opacity:.7}
   #hint{top:calc(78px + var(--sat))}
   #intro{padding-bottom:calc(36px + var(--sab))}
 }
-@media (max-width:700px){ #wa{right:auto;left:12px;bottom:calc(196px + var(--sab));height:44px} #wa span{display:none} #wa{width:44px;padding:0;justify-content:center} #plan .pf{flex-direction:column;align-items:stretch} }
+@media (max-width:700px){ #wa{right:auto;left:12px;bottom:calc(412px + var(--sab));height:44px} #wa span{display:none} #wa{width:44px;padding:0;justify-content:center} #plan .pf{flex-direction:column;align-items:stretch} }
+@media (max-width:700px){ #mini{width:168px;left:8px;bottom:calc(196px + var(--sab));padding:6px} #mini .mh button{width:32px;height:32px} #mini .mh b{font-size:13px} #cmp .cs,#cmp .cp{grid-template-columns:1fr 1fr;gap:8px} #cmpT{font-size:13px} }
 @media (max-width:420px){
   #foot{font-size:9.5px;left:8px;right:8px}
   #bar{bottom:calc(44px + var(--sab))}
@@ -234,7 +286,7 @@ body.stand #foot{opacity:.7}
   <button id="finBtn" aria-expanded="false" title="Acabamentos"><svg class="i"><use href="#i-swatch"/></svg><span>Acabamentos</span></button>
   <button id="homeBtn" title="Voltar à vista do edifício"><svg class="i"><use href="#i-home"/></svg></button>
   <button id="fullBtn" title="Tela cheia"><svg class="i"><use href="#i-full"/></svg></button>
-  <button id="aboutBtn" title="Sobre esta apresentação"><svg class="i"><use href="#i-info"/></svg></button>
+  <button id="aboutBtn" title="Ficha técnica"><svg class="i"><use href="#i-info"/></svg></button>
 </div>
 <section id="fin" class="panel" aria-label="Acabamentos">
   <h2>Piso de madeira</h2><div class="sw" id="swFloor"></div>
@@ -248,8 +300,18 @@ body.stand #foot{opacity:.7}
 <a id="wa" class="ui" hidden target="_blank" rel="noopener"><svg class="i"><use href="#i-wa"/></svg><span>Falar com corretor</span></a>
 <div id="plan" role="dialog" aria-modal="true" aria-labelledby="planH"><div class="panel">
   <div class="ph"><div><h2 id="planH">Planta</h2><p id="planS"></p></div><button id="planX" aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></div>
-  <img id="planImg" alt="Planta da unidade vista de cima">
-  <div class="pf"><p>Planta ilustrativa gerada a partir do 3D conceitual, sem escala. Medidas e layout oficiais: consulte a incorporadora.</p><a id="planDl">Baixar imagem</a></div>
+  <div class="pw"><img id="planImg" alt="Planta da unidade vista de cima"><div id="planSpots" class="spots"></div></div>
+  <div class="pf"><p>Planta ilustrativa gerada a partir do 3D conceitual, sem escala. Medidas e layout oficiais: consulte a incorporadora.</p><button id="planDl">Baixar imagem</button></div>
+</div></div>
+<section id="mini" class="panel ui" hidden aria-label="Mini mapa do apartamento">
+  <div class="mh"><button id="miniPrev" aria-label="Ambiente anterior"><svg class="i"><use href="#i-back"/></svg></button><div><b id="miniName"></b><span id="miniCount"></span></div><button id="miniNext" aria-label="Próximo ambiente"><svg class="i" style="transform:scaleX(-1)"><use href="#i-back"/></svg></button></div>
+  <div id="miniMap" title="Abrir a planta"><img id="miniImg" alt=""><div id="miniSpots" class="spots"></div><i id="miniDot"></i></div>
+</section>
+<div id="cmp" role="dialog" aria-modal="true" aria-labelledby="cmpH"><div class="panel">
+  <div class="ph"><div><h2 id="cmpH">Comparar unidades</h2><p>Dados oficiais e o que se lê nas plantas, lado a lado.</p></div><button id="cmpX" aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="cs"><label>Unidade A<select id="cmpA"></select></label><label>Unidade B<select id="cmpB"></select></label></div>
+  <div class="cp"><figure><img id="cmpPa" alt="Planta da unidade A"><button id="cmpGa"></button></figure><figure><img id="cmpPb" alt="Planta da unidade B"><button id="cmpGb"></button></figure></div>
+  <table id="cmpT"></table>
 </div></div>
 <div id="bar" class="ui"><nav id="ctx" class="panel empty"></nav><nav id="elev" class="panel" aria-label="Pavimentos"></nav></div>
 
